@@ -111,6 +111,21 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
 .points-row{display:flex;align-items:baseline;gap:10px;margin-bottom:20px;}
 .points-label{font-size:14px;color:var(--text2);}
 
+/* ── DISCIPLINE TRACKER ── */
+.disc-tracker{background:var(--bg);border-radius:8px;border:1px solid var(--border);
+  padding:16px;margin-bottom:20px;}
+.disc-tracker h3{font-size:13px;font-weight:700;text-transform:uppercase;color:var(--text2);
+  margin:0 0 12px;letter-spacing:.5px;}
+.disc-row{display:flex;align-items:center;gap:10px;padding:8px 0;
+  border-bottom:1px solid var(--border);}
+.disc-row:last-child{border-bottom:none;}
+.disc-row input[type=checkbox]{width:16px;height:16px;accent-color:var(--navy3);cursor:pointer;flex-shrink:0;}
+.disc-row .disc-label{font-size:13px;font-weight:600;min-width:170px;}
+.disc-row input[type=date]{padding:5px 8px;border:1px solid var(--border2);border-radius:6px;
+  font-size:12px;font-family:inherit;background:var(--card);color:var(--text);}
+.disc-row .disc-save-btn{padding:4px 10px;font-size:11px;}
+.disc-row.issued .disc-label{color:var(--good);}
+
 /* ── INCIDENT FORM ── */
 .incident-form{display:grid;grid-template-columns:1fr 1fr 1fr 2fr auto;
   gap:10px;align-items:end;margin-bottom:20px;padding:16px;
@@ -342,6 +357,31 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
           <div class="points-big" id="det-pts"></div>
           <div class="points-label">rolling 12-month points</div>
         </div>
+        <!-- DISCIPLINE TRACKER -->
+        <div class="disc-tracker" id="disc-tracker-wrap">
+          <h3>Discipline Issued</h3>
+          <div class="disc-row" id="disc-row-verbal">
+            <input type="checkbox" id="disc-chk-verbal" onchange="saveDiscLine('verbal')">
+            <span class="disc-label">Verbal Counseling</span>
+            <input type="date" id="disc-date-verbal" onchange="saveDiscLine('verbal')">
+          </div>
+          <div class="disc-row" id="disc-row-written">
+            <input type="checkbox" id="disc-chk-written" onchange="saveDiscLine('written')">
+            <span class="disc-label">Written Warning</span>
+            <input type="date" id="disc-date-written" onchange="saveDiscLine('written')">
+          </div>
+          <div class="disc-row" id="disc-row-final">
+            <input type="checkbox" id="disc-chk-final" onchange="saveDiscLine('final')">
+            <span class="disc-label">Written Final Warning</span>
+            <input type="date" id="disc-date-final" onchange="saveDiscLine('final')">
+          </div>
+          <div class="disc-row" id="disc-row-term">
+            <input type="checkbox" id="disc-chk-term" onchange="saveDiscLine('term')">
+            <span class="disc-label">Termination</span>
+            <input type="date" id="disc-date-term" onchange="saveDiscLine('term')">
+          </div>
+        </div>
+
         <div class="card-header" style="margin-top:8px">
           <h2 style="font-size:14px">Log Incident / Reduction</h2>
         </div>
@@ -845,6 +885,9 @@ window.renderDetail = function(docId){
   // Set default date to today
   if(!$('inc-date').value) $('inc-date').value = todayStr();
 
+  // Load discipline tracker
+  loadDiscTracker(docId);
+
   renderIncidentTable(emp);
 };
 
@@ -1227,96 +1270,253 @@ window.saveNewUser = async function(){
 };
 
 // ══════════════════════════════════════════════════
+// ══════════════════════════════════════════════════
+// DISCIPLINE TRACKER
+// ══════════════════════════════════════════════════
+const DISC_LEVELS = ['verbal','written','final','term'];
+const DISC_LABELS = {
+  verbal:  'Verbal Counseling',
+  written: 'Written Warning',
+  final:   'Written Final Warning',
+  term:    'Termination',
+};
+
+async function loadDiscTracker(empDocId){
+  const canEdit = userRole === 'edit' || userRole === 'admin';
+  // Reset UI
+  DISC_LEVELS.forEach(lvl => {
+    $(`disc-chk-${lvl}`).checked  = false;
+    $(`disc-date-${lvl}`).value   = '';
+    $(`disc-row-${lvl}`).classList.remove('issued');
+    $(`disc-chk-${lvl}`).disabled  = !canEdit;
+    $(`disc-date-${lvl}`).disabled = !canEdit;
+  });
+  try {
+    const snap = await getDoc(doc(fs, 'employees', empDocId, 'meta', 'discipline'));
+    if(snap.exists()){
+      const data = snap.data();
+      DISC_LEVELS.forEach(lvl => {
+        if(data[lvl]){
+          $(`disc-chk-${lvl}`).checked = data[lvl].issued || false;
+          $(`disc-date-${lvl}`).value  = data[lvl].date   || '';
+          if(data[lvl].issued) $(`disc-row-${lvl}`).classList.add('issued');
+        }
+      });
+    }
+  } catch(e){ /* no doc yet — fine */ }
+}
+
+window.saveDiscLine = async function(lvl){
+  if(userRole !== 'edit' && userRole !== 'admin'){ toast('Read-only access.'); return; }
+  if(!openEmpId) return;
+  const issued = $(`disc-chk-${lvl}`).checked;
+  const date   = $(`disc-date-${lvl}`).value;
+  $(`disc-row-${lvl}`).classList.toggle('issued', issued);
+  try {
+    const ref = doc(fs, 'employees', openEmpId, 'meta', 'discipline');
+    const snap = await getDoc(ref);
+    const existing = snap.exists() ? snap.data() : {};
+    existing[lvl] = { issued, date };
+    await setDoc(ref, existing);
+    toast(`${DISC_LABELS[lvl]} ${issued ? 'marked issued' : 'cleared'}.`);
+  } catch(e){ toast('Error saving: ' + e.message); }
+};
+
+// ══════════════════════════════════════════════════
 // PRINT WRITE-UP
 // ══════════════════════════════════════════════════
-window.printWriteup = function(){
+window.printWriteup = async function(){
   const emp = employees.find(e => e.docId === openEmpId);
   if(!emp){ toast('No employee selected.'); return; }
 
   const pts   = calcPoints(emp);
-  const level = getLevel(pts);
-  const today = new Date().toLocaleDateString('en-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  const today = new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
 
-  // Progressive discipline history
-  const co = cutoff();
+  // Load issued discipline from Firestore
+  let discData = {};
+  try {
+    const snap = await getDoc(doc(fs, 'employees', openEmpId, 'meta', 'discipline'));
+    if(snap.exists()) discData = snap.data();
+  } catch(e){}
+
+  // Determine next level in the progression ladder
+  // Order: verbal → written → final → term
+  const ladder = ['verbal','written','final','term'];
+  const ladderLabels = {
+    verbal:  'VERBAL COUNSELING',
+    written: 'WRITTEN WARNING',
+    final:   'WRITTEN FINAL WARNING',
+    term:    'TERMINATION',
+  };
+  let nextLevel = 'verbal';
+  for(const lvl of ladder){
+    if(discData[lvl] && discData[lvl].issued){
+      // This one is done — next is the one after
+      const idx = ladder.indexOf(lvl);
+      if(idx + 1 < ladder.length) nextLevel = ladder[idx + 1];
+      else nextLevel = 'term';
+    } else {
+      // This one hasn't been issued — it's next
+      nextLevel = lvl;
+      break;
+    }
+  }
+
+  const writeupLabel = ladderLabels[nextLevel];
+
+  // Active positive-point incidents (what caused this write-up)
   const activeIncs = (emp.incidents||[])
-    .filter(i => !isExpired(i))
+    .filter(i => {
+      if(isExpired(i)) return false;
+      const p = i.ptsOverride!==undefined&&i.ptsOverride!==null&&i.ptsOverride!==''
+                ? parseFloat(i.ptsOverride) : (POINT_VALUES[i.type]??0);
+      return p > 0;
+    })
     .sort((a,b) => (a.date||'').localeCompare(b.date||''));
 
-  const incRows = activeIncs.map(i=>{
-    const pts2 = i.ptsOverride!==undefined&&i.ptsOverride!==null&&i.ptsOverride!==''
-                 ? parseFloat(i.ptsOverride) : (POINT_VALUES[i.type]??0);
+  // Build incident date list for the write-up paragraph
+  const incDateList = activeIncs.map(i => {
+    const p = i.ptsOverride!==undefined&&i.ptsOverride!==null&&i.ptsOverride!==''
+              ? parseFloat(i.ptsOverride) : (POINT_VALUES[i.type]??0);
+    return `${fmtDate(i.date)} (${i.type}, ${p > 0 ? '+' : ''}${fmtPts(p)} pt${p !== 1 ? 's' : ''})`;
+  }).join('; ');
+
+  // Build incident table rows
+  const incRows = activeIncs.map(i => {
+    const p = i.ptsOverride!==undefined&&i.ptsOverride!==null&&i.ptsOverride!==''
+              ? parseFloat(i.ptsOverride) : (POINT_VALUES[i.type]??0);
     return `<tr>
-      <td style="padding:4px 8px;border:1px solid #ccc">${fmtDate(i.date)}</td>
-      <td style="padding:4px 8px;border:1px solid #ccc">${i.type}</td>
-      <td style="padding:4px 8px;border:1px solid #ccc;text-align:center">${fmtPts(pts2)}</td>
-      <td style="padding:4px 8px;border:1px solid #ccc">${i.notes||''}</td>
-      <td style="padding:4px 8px;border:1px solid #ccc">${expiryDate(i)}</td>
+      <td style="padding:5px 8px;border:1px solid #ccc">${fmtDate(i.date)}</td>
+      <td style="padding:5px 8px;border:1px solid #ccc">${i.type}</td>
+      <td style="padding:5px 8px;border:1px solid #ccc;text-align:center">${p>0?'+':''}${fmtPts(p)}</td>
+      <td style="padding:5px 8px;border:1px solid #ccc">${i.notes||''}</td>
     </tr>`;
   }).join('');
 
+  // Previous discipline rows for the form header
+  const prevRows = ladder
+    .filter(lvl => discData[lvl] && discData[lvl].issued && lvl !== nextLevel)
+    .map(lvl => `<tr>
+      <td style="padding:4px 8px;border:1px solid #ccc">${DISC_LABELS[lvl]}</td>
+      <td style="padding:4px 8px;border:1px solid #ccc">${discData[lvl].date ? fmtDate(discData[lvl].date) : '—'}</td>
+      <td style="padding:4px 8px;border:1px solid #ccc">Attendance</td>
+    </tr>`).join('');
+
   const html = `<!DOCTYPE html><html><head><meta charset="UTF-8">
-  <title>Disciplinary Write-Up — ${emp.name}</title>
+  <title>Employee Warning Notice — ${emp.name}</title>
   <style>
-    body{font-family:Arial,sans-serif;font-size:13px;margin:40px;color:#111;}
-    h1{font-size:18px;margin:0 0 4px} h2{font-size:15px;margin:20px 0 6px}
-    .header{border-bottom:3px solid #0a1626;padding-bottom:12px;margin-bottom:20px;}
-    .ceva{color:#0a1626;font-size:11px;font-weight:bold;letter-spacing:1px;}
+    body{font-family:Arial,sans-serif;font-size:12px;margin:36px;color:#111;line-height:1.5;}
+    h1{font-size:17px;font-weight:bold;margin:0 0 2px;}
+    h2{font-size:12px;font-weight:bold;text-transform:uppercase;background:#0a1626;color:#fff;
+       padding:4px 8px;margin:16px 0 0;}
+    .ceva{font-size:10px;font-weight:bold;letter-spacing:1px;color:#0a1626;margin-bottom:4px;}
+    .header{border-bottom:3px solid #0a1626;padding-bottom:10px;margin-bottom:16px;}
     table{border-collapse:collapse;width:100%;}
-    th{background:#0a1626;color:#fff;padding:5px 8px;text-align:left;font-size:12px;}
-    .field{margin-bottom:8px} .field b{display:inline-block;width:140px;}
-    .sig-line{border-bottom:1px solid #333;width:300px;display:inline-block;margin-top:30px;}
+    th{background:#333;color:#fff;padding:5px 8px;text-align:left;font-size:11px;}
+    td{vertical-align:top;}
+    .field-row{display:flex;gap:0;}
+    .field-box{border:1px solid #999;padding:5px 8px;flex:1;}
+    .field-box.sm{flex:0 0 160px;}
+    .field-label{font-size:9px;font-weight:bold;text-transform:uppercase;color:#555;display:block;}
+    .field-val{font-size:12px;font-weight:bold;}
+    .level-box{border:2px solid #0a1626;padding:8px 12px;font-size:14px;font-weight:bold;
+               display:inline-block;margin:8px 0;}
+    .body-text{border:1px solid #999;padding:10px;min-height:120px;font-size:12px;line-height:1.6;}
+    .sig-section{display:flex;gap:40px;margin-top:30px;}
+    .sig-block{flex:1;}
+    .sig-line{border-bottom:1px solid #333;margin-top:28px;margin-bottom:4px;}
+    .sig-label{font-size:10px;color:#555;}
+    .improvement{border:1px solid #999;padding:8px;font-size:11px;font-style:italic;}
     @media print{body{margin:20px}}
   </style></head><body>
+
   <div class="header">
-    <div class="ceva">CEVA LOGISTICS · 16800639-MAST · OPERATIONS</div>
-    <h1>Progressive Discipline Notice</h1>
-    <div>${today}</div>
+    <div class="ceva">CEVA LOGISTICS · OPERATIONS</div>
+    <h1>EMPLOYEE WARNING NOTICE</h1>
+    <div style="font-size:11px;color:#555;">${today}</div>
   </div>
 
-  <h2>Employee Information</h2>
-  <div class="field"><b>Employee Name:</b> ${esc(emp.name)}</div>
-  <div class="field"><b>Employee ID:</b> ${esc(emp.empId||'—')}</div>
-  <div class="field"><b>Department:</b> ${esc(emp.dept||'Operations')}</div>
-  <div class="field"><b>Hire Date:</b> ${fmtDate(emp.hireDate)}</div>
-  <div class="field"><b>Location:</b> 16800639-MAST</div>
-
-  <h2>Disciplinary Action</h2>
-  <div class="field" style="font-size:16px;font-weight:bold;color:${
-    level.level==='ok'?'#1f9d5a':level.level==='verbal'?'#b7770d':'#d11d15'
-  }">
-    Current Level: ${level.label}
+  <!-- Employee Info -->
+  <div class="field-row" style="margin-bottom:1px;">
+    <div class="field-box"><span class="field-label">Employee Name</span><span class="field-val">${esc(emp.name)}</span></div>
+    <div class="field-box sm"><span class="field-label">Employee #</span><span class="field-val">${esc(emp.empId||'—')}</span></div>
   </div>
-  <div class="field"><b>Total Active Points:</b> ${fmtPts(pts)} (rolling 12-month window)</div>
+  <div class="field-row" style="margin-bottom:1px;">
+    <div class="field-box"><span class="field-label">Title</span><span class="field-val">Material Handler / Operator</span></div>
+    <div class="field-box"><span class="field-label">Location</span><span class="field-val">16840686-Lenovo</span></div>
+    <div class="field-box"><span class="field-label">Department</span><span class="field-val">${esc(emp.dept||'Operations')}</span></div>
+  </div>
 
-  <h2>Active Attendance Incidents (Last 12 Months)</h2>
-  <table>
-    <thead><tr><th>Date</th><th>Type</th><th>Points</th><th>Notes</th><th>Expires</th></tr></thead>
-    <tbody>${incRows||'<tr><td colspan="5" style="padding:6px;text-align:center">No active incidents.</td></tr>'}</tbody>
+  <!-- Previous Warnings -->
+  <h2>Previous Warnings</h2>
+  <table style="margin-top:0;">
+    <thead><tr><th>Warning Level</th><th>Date Issued</th><th>Type of Occurrence</th></tr></thead>
+    <tbody>${prevRows||'<tr><td colspan="3" style="padding:5px 8px;border:1px solid #ccc;color:#888">None</td></tr>'}</tbody>
   </table>
 
-  <h2>Progressive Discipline Scale</h2>
-  <table>
-    <thead><tr><th>Points</th><th>Action</th></tr></thead>
-    <tbody>
-      <tr><td style="padding:4px 8px;border:1px solid #ccc">4–6.5</td><td style="padding:4px 8px;border:1px solid #ccc">Verbal Counseling</td></tr>
-      <tr><td style="padding:4px 8px;border:1px solid #ccc">7–9.5</td><td style="padding:4px 8px;border:1px solid #ccc">Written Warning</td></tr>
-      <tr><td style="padding:4px 8px;border:1px solid #ccc">10–11.5</td><td style="padding:4px 8px;border:1px solid #ccc">Written Final Warning</td></tr>
-      <tr><td style="padding:4px 8px;border:1px solid #ccc">12+</td><td style="padding:4px 8px;border:1px solid #ccc">Termination</td></tr>
-    </tbody>
-  </table>
-
-  <h2>Comments / Notes</h2>
-  <div style="border:1px solid #ccc;min-height:80px;padding:8px;margin-bottom:20px"></div>
-
-  <div style="margin-top:40px;display:flex;gap:60px">
-    <div><div class="sig-line"></div><br>Employee Signature &amp; Date</div>
-    <div><div class="sig-line"></div><br>Manager Signature &amp; Date</div>
+  <!-- Violation Type -->
+  <h2>Violation Type</h2>
+  <div style="border:1px solid #999;padding:8px;">
+    This is a <strong>${writeupLabel}</strong> for <strong>attendance</strong>.
   </div>
 
-  <p style="font-size:11px;color:#666;margin-top:30px">
-    A copy of this notice has been placed in the employee's personnel file.
-    Points reset/expire on a rolling 12-month basis from the date of each incident.
+  <!-- Details -->
+  <h2>Details of Incident</h2>
+  <div class="body-text">
+    <p>This is to notify you that you have accumulated a total of <strong>${fmtPts(pts)}</strong> attendance points within the past 12 months.</p>
+
+    <p>The following attendance incidents have contributed to your current point total:<br>
+    ${incDateList || 'See incident log.'}</p>
+
+    <p>In accordance with the company's attendance policy, the maximum number of attendance points allowed is 12. Accumulation of 12 or more attendance points may result in termination of employment.</p>
+
+    <p>This notice serves as a <strong>${writeupLabel}</strong>. Additional attendance violations resulting in attendance points may lead to further progressive discipline, up to and including termination of employment.</p>
+
+    <p>You are expected to maintain regular and reliable attendance moving forward and to follow all call-out and attendance procedures.</p>
+  </div>
+
+  <!-- Active Incidents Table -->
+  <h2>Active Incidents (Last 12 Months)</h2>
+  <table>
+    <thead><tr><th>Date</th><th>Type</th><th>Points</th><th>Notes</th></tr></thead>
+    <tbody>${incRows||'<tr><td colspan="4" style="padding:6px;text-align:center;border:1px solid #ccc;">No active incidents.</td></tr>'}</tbody>
+  </table>
+
+  <!-- Employee Statement -->
+  <h2>Employee Statement</h2>
+  <div style="border:1px solid #999;min-height:60px;padding:8px;"></div>
+
+  <!-- Improvement Required -->
+  <h2>Improvement Required</h2>
+  <div class="improvement">Immediate and sustained improvement is required. Failure to make immediate and sustained improvement may result in further disciplinary action up to and including termination.</div>
+
+  <!-- Signatures -->
+  <div class="sig-section" style="margin-top:24px;">
+    <div class="sig-block">
+      <div class="sig-line"></div>
+      <div class="sig-label">Supervisor Name (Print)</div>
+    </div>
+    <div class="sig-block">
+      <div class="sig-line"></div>
+      <div class="sig-label">Supervisor Signature &amp; Date</div>
+    </div>
+  </div>
+  <div style="margin-top:12px;font-size:11px;font-style:italic;">
+    I have read this Employee Warning Notice and understand it.
+  </div>
+  <div class="sig-section">
+    <div class="sig-block">
+      <div class="sig-line"></div>
+      <div class="sig-label">Employee Signature &amp; Date</div>
+    </div>
+    <div class="sig-block">
+      <div class="sig-line"></div>
+      <div class="sig-label">Witness Signature &amp; Date</div>
+    </div>
+  </div>
+
+  <p style="font-size:10px;color:#777;margin-top:20px;">
+    The signed original should be forwarded to the Human Resources Department to be placed in the employee's personnel file.
   </p>
   <script>window.onload=()=>window.print()<\/script>
   </body></html>`;
