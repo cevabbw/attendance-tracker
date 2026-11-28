@@ -824,15 +824,15 @@ function applyRoleUI(){
 function startListening(){
   const empCol = collection(fs, 'employees');
   unsubEmployees = onSnapshot(empCol, async snapshot => {
-    const empList = [];
-    for(const empDoc of snapshot.docs){
+    // Load every employee's incidents at the same time (was one at a time, which was slow)
+    const empList = await Promise.all(snapshot.docs.map(async empDoc => {
       const data = empDoc.data();
       const incSnap = await getDocs(
         query(collection(fs,'employees',empDoc.id,'incidents'), orderBy('date','asc'))
       );
       const incidents = incSnap.docs.map(d => ({ docId: d.id, ...d.data() }));
-      empList.push({ docId: empDoc.id, ...data, incidents });
-    }
+      return { docId: empDoc.id, ...data, incidents };
+    }));
     // Sort by name
     empList.sort((a,b) => (a.name||'').localeCompare(b.name||'', undefined, {sensitivity:'base'}));
     employees = empList;
@@ -1559,7 +1559,6 @@ window.printWriteup = async function(){
     .sig-block{flex:1;}
     .sig-line{border-bottom:1px solid #333;margin-top:28px;margin-bottom:4px;}
     .sig-label{font-size:10px;color:#555;}
-    .improvement{border:1px solid #999;padding:8px;font-size:11px;font-style:italic;}
     @media print{body{margin:20px}}
   </style></head><body>
 
@@ -1597,13 +1596,13 @@ window.printWriteup = async function(){
   <!-- Details -->
   <h2>Details of Incident</h2>
   <div class="body-text">
-    <p>This is to notify you that you have accumulated a total of <strong>${fmtPts(pts)}</strong> attendance points within the past 12 months.</p>
+    <p>This notice documents that you have accumulated <strong>${fmtPts(pts)}</strong> attendance points. The incidents contributing to this notice are listed below.</p>
 
-    <p>In accordance with the company's attendance policy, the maximum number of attendance points allowed is 12. Accumulation of 12 or more attendance points may result in termination of employment.</p>
+    <p>Under the company's attendance policy, the maximum number of attendance points allowed is 12, and accumulating 12 or more points may result in termination of employment.</p>
 
-    <p>This notice serves as a <strong>${writeupLabel}</strong>. Additional attendance violations resulting in attendance points may lead to further progressive discipline, up to and including termination of employment.</p>
+    <p>This notice serves as a <strong>${writeupLabel}</strong> and is issued in accordance with the company's progressive discipline process.</p>
 
-    <p>You are expected to maintain regular and reliable attendance moving forward and to follow all call-out and attendance procedures.</p>
+    <p>Immediate and sustained improvement in attendance is required, including adherence to all call-out and attendance procedures. Failure to improve may result in further disciplinary action, up to and including termination of employment.</p>
   </div>
 
   <!-- Incidents Since Last Write-Up -->
@@ -1615,14 +1614,10 @@ window.printWriteup = async function(){
 
   <!-- Employee Statement -->
   <h2>Employee Statement</h2>
-  <div style="border:1px solid #999;min-height:60px;padding:8px;"></div>
-
-  <!-- Improvement Required -->
-  <h2>Improvement Required</h2>
-  <div class="improvement">Immediate and sustained improvement is required. Failure to make immediate and sustained improvement may result in further disciplinary action up to and including termination.</div>
+  <div style="border:1px solid #999;min-height:100px;padding:8px;"></div>
 
   <!-- Signatures -->
-  <div class="sig-section" style="margin-top:24px;">
+  <div class="sig-section" style="margin-top:30px;">
     <div class="sig-block">
       <div class="sig-line"></div>
       <div class="sig-label">Supervisor Name (Print)</div>
