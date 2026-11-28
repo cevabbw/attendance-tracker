@@ -893,7 +893,16 @@ window.addIncident = async function(){
   if(ptsRaw !== '') incData.ptsOverride = parseFloat(ptsRaw);
 
   try {
-    await addDoc(collection(fs, 'employees', openEmpId, 'incidents'), incData);
+    const newRef = await addDoc(collection(fs, 'employees', openEmpId, 'incidents'), incData);
+    // Update local state immediately — don't wait for the snapshot to re-fire
+    const empLocal = employees.find(e => e.docId === openEmpId);
+    if(empLocal){
+      empLocal.incidents = empLocal.incidents || [];
+      empLocal.incidents.push({ docId: newRef.id, ...incData });
+      updateStats();
+      renderEmployeeList();
+      renderDetail(openEmpId);
+    }
     $('inc-notes').value = '';
     $('inc-pts').value   = '';
     $('inc-date').value  = todayStr();
@@ -908,6 +917,14 @@ window.deleteIncident = async function(empDocId, incDocId){
   if(!confirm('Delete this incident?')) return;
   try {
     await deleteDoc(doc(fs, 'employees', empDocId, 'incidents', incDocId));
+    // Update local state immediately
+    const empLocal = employees.find(e => e.docId === empDocId);
+    if(empLocal){
+      empLocal.incidents = (empLocal.incidents || []).filter(i => i.docId !== incDocId);
+      updateStats();
+      renderEmployeeList();
+      if(openEmpId === empDocId) renderDetail(empDocId);
+    }
     toast('Incident deleted.');
   } catch(e){
     toast('Error: ' + e.message);
