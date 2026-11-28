@@ -1,0 +1,1645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CEVA MAST — Attendance Points</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap');
+
+  :root {
+    --navy: #0A1628;
+    --navy-mid: #132240;
+    --navy-light: #1E3A5F;
+    --steel: #2A5298;
+    --ice: #E8F0FE;
+    --white: #FFFFFF;
+    --gray-100: #F5F7FA;
+    --gray-200: #E4E8EF;
+    --gray-500: #8A94A6;
+    --gray-700: #4A5568;
+    --green: #1A7A4A;
+    --green-bg: #E6F4EC;
+    --yellow: #B45309;
+    --yellow-bg: #FEF3C7;
+    --orange: #C2410C;
+    --orange-bg: #FEE8DC;
+    --red: #991B1B;
+    --red-bg: #FEE2E2;
+    --ceva-blue: #0057A8;
+    --ceva-red: #C8102E;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'IBM Plex Sans', sans-serif;
+    background: var(--gray-100);
+    color: var(--navy);
+    min-height: 100vh;
+  }
+
+  /* ── LOGIN ── */
+  #login-screen {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--navy);
+  }
+
+  .login-box {
+    background: white;
+    border-radius: 4px;
+    padding: 48px 40px;
+    width: 380px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+  }
+
+  .login-logo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 32px;
+  }
+
+  .login-logo .ceva-mark {
+    width: 44px;
+    height: 44px;
+    background: var(--ceva-blue);
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-weight: 600;
+    font-size: 13px;
+    letter-spacing: 0.5px;
+  }
+
+  .login-logo .title-block h1 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--navy);
+    line-height: 1.2;
+  }
+
+  .login-logo .title-block p {
+    font-size: 11px;
+    color: var(--gray-500);
+    font-weight: 400;
+    margin-top: 2px;
+  }
+
+  .login-box h2 {
+    font-size: 18px;
+    font-weight: 500;
+    margin-bottom: 6px;
+  }
+
+  .login-box .subtitle {
+    font-size: 13px;
+    color: var(--gray-500);
+    margin-bottom: 28px;
+  }
+
+  .form-group { margin-bottom: 16px; }
+
+  .form-group label {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--gray-700);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+
+  .form-group input, .form-group select {
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--gray-200);
+    border-radius: 3px;
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--navy);
+    background: white;
+    transition: border-color 0.15s;
+  }
+
+  .form-group input:focus, .form-group select:focus {
+    outline: none;
+    border-color: var(--ceva-blue);
+  }
+
+  .btn-primary {
+    width: 100%;
+    padding: 11px;
+    background: var(--ceva-blue);
+    color: white;
+    border: none;
+    border-radius: 3px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    margin-top: 8px;
+    transition: background 0.15s;
+  }
+
+  .btn-primary:hover { background: #004a8f; }
+
+  .login-error {
+    color: var(--ceva-red);
+    font-size: 13px;
+    margin-top: 10px;
+    display: none;
+  }
+
+  /* ── APP SHELL ── */
+  #app { display: none; min-height: 100vh; }
+
+  .topbar {
+    background: var(--navy);
+    padding: 0 24px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .topbar-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .topbar-brand .mark {
+    width: 30px;
+    height: 30px;
+    background: var(--ceva-blue);
+    border-radius: 3px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .topbar-brand span {
+    color: white;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.3px;
+  }
+
+  .topbar-brand .sub {
+    color: var(--gray-500);
+    font-size: 12px;
+    font-weight: 400;
+    margin-left: 2px;
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .user-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--gray-500);
+    font-size: 13px;
+  }
+
+  .user-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--navy-light);
+    color: white;
+    font-size: 11px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .btn-logout {
+    background: none;
+    border: 1px solid var(--navy-light);
+    color: var(--gray-500);
+    padding: 5px 12px;
+    border-radius: 3px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.15s;
+  }
+
+  .btn-logout:hover { border-color: var(--gray-500); color: white; }
+
+  /* ── MAIN LAYOUT ── */
+  .main-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+
+  /* ── CONTROLS BAR ── */
+  .controls-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+
+  .controls-bar select, .controls-bar input {
+    padding: 8px 12px;
+    border: 1px solid var(--gray-200);
+    border-radius: 3px;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--navy);
+    background: white;
+    cursor: pointer;
+  }
+
+  .controls-bar input[type="text"] {
+    width: 220px;
+  }
+
+  .controls-bar select:focus, .controls-bar input:focus {
+    outline: none;
+    border-color: var(--ceva-blue);
+  }
+
+  .btn-refresh {
+    padding: 8px 16px;
+    background: var(--ceva-blue);
+    color: white;
+    border: none;
+    border-radius: 3px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s;
+    margin-left: auto;
+  }
+
+  .btn-refresh:hover { background: #004a8f; }
+
+  .btn-refresh.loading { opacity: 0.6; pointer-events: none; }
+
+  /* ── STAT TILES ── */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .stat-tile {
+    background: white;
+    border-radius: 4px;
+    padding: 16px 20px;
+    border-left: 3px solid var(--gray-200);
+  }
+
+  .stat-tile.green { border-left-color: var(--green); }
+  .stat-tile.yellow { border-left-color: var(--yellow); }
+  .stat-tile.orange { border-left-color: var(--orange); }
+  .stat-tile.red { border-left-color: var(--ceva-red); }
+  .stat-tile.blue { border-left-color: var(--ceva-blue); }
+
+  .stat-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--gray-500);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+  }
+
+  .stat-value {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 28px;
+    font-weight: 500;
+    color: var(--navy);
+    line-height: 1;
+  }
+
+  .stat-sub {
+    font-size: 11px;
+    color: var(--gray-500);
+    margin-top: 4px;
+  }
+
+  /* ── EMPLOYEE SELECTOR ── */
+  .selector-card {
+    background: white;
+    border-radius: 4px;
+    padding: 20px 24px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .selector-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--navy);
+    white-space: nowrap;
+  }
+
+  #emp-select {
+    flex: 1;
+    min-width: 260px;
+    padding: 10px 14px;
+    border: 2px solid var(--gray-200);
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: 14px;
+    color: var(--navy);
+    background: white;
+    cursor: pointer;
+    transition: border-color 0.15s;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238A94A6' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 12px center;
+    padding-right: 36px;
+  }
+
+  #emp-select:focus {
+    outline: none;
+    border-color: var(--ceva-blue);
+  }
+
+  .emp-count-chip {
+    background: var(--gray-100);
+    color: var(--gray-500);
+    font-size: 12px;
+    font-family: 'IBM Plex Mono', monospace;
+    padding: 4px 10px;
+    border-radius: 10px;
+    white-space: nowrap;
+  }
+
+  /* ── DETAIL PANEL (replaces modal for main view) ── */
+  .detail-panel {
+    background: white;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .detail-empty {
+    padding: 60px 24px;
+    text-align: center;
+    color: var(--gray-500);
+    font-size: 14px;
+  }
+
+  .detail-empty .hint {
+    font-size: 12px;
+    margin-top: 8px;
+    color: var(--gray-500);
+    opacity: 0.7;
+  }
+
+  .detail-topbar {
+    background: var(--navy);
+    padding: 20px 24px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .detail-topbar .emp-info h2 {
+    color: white;
+    font-size: 20px;
+    font-weight: 500;
+  }
+
+  .detail-topbar .emp-info p {
+    color: var(--gray-500);
+    font-size: 13px;
+    margin-top: 4px;
+  }
+
+  .detail-body { padding: 24px; }
+
+  .detail-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+
+  .detail-stat {
+    background: var(--gray-100);
+    border-radius: 3px;
+    padding: 14px 16px;
+    text-align: center;
+  }
+
+  .detail-stat .label {
+    font-size: 11px;
+    color: var(--gray-500);
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    margin-bottom: 6px;
+  }
+
+  .detail-stat .value {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 22px;
+    font-weight: 500;
+    color: var(--navy);
+  }
+
+  .pts-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 36px;
+    padding: 3px 8px;
+    border-radius: 3px;
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .pts-green { background: var(--green-bg); color: var(--green); }
+  .pts-yellow { background: var(--yellow-bg); color: var(--yellow); }
+  .pts-orange { background: var(--orange-bg); color: var(--orange); }
+  .pts-red { background: var(--red-bg); color: var(--red); }
+
+  .status-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  .status-active { background: var(--green-bg); color: var(--green); }
+  .status-term { background: var(--red-bg); color: var(--red); }
+  .status-ploa, .status-flma { background: var(--yellow-bg); color: var(--yellow); }
+  .status-pending { background: var(--ice); color: var(--steel); }
+  .status-inactive { background: var(--gray-200); color: var(--gray-700); }
+
+  .alert-flag {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 8px;
+    border-radius: 10px;
+    white-space: nowrap;
+  }
+
+  .flag-verbal { background: var(--yellow-bg); color: var(--yellow); }
+  .flag-written { background: var(--orange-bg); color: var(--orange); }
+  .flag-final { background: var(--red-bg); color: var(--red); }
+  .flag-termination { background: #3B0A0A; color: #FCA5A5; }
+  .flag-ok { background: var(--green-bg); color: var(--green); }
+
+  /* discipline level banner */
+  .discipline-banner {
+    padding: 14px 18px;
+    border-radius: 3px;
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .discipline-banner .level-text {
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .discipline-banner .level-sub {
+    font-size: 12px;
+    margin-top: 2px;
+    opacity: 0.8;
+  }
+
+  .discipline-banner.ok { background: var(--green-bg); color: var(--green); }
+  .discipline-banner.verbal { background: var(--yellow-bg); color: var(--yellow); }
+  .discipline-banner.written { background: var(--orange-bg); color: var(--orange); }
+  .discipline-banner.final { background: var(--red-bg); color: var(--red); }
+  .discipline-banner.termination { background: #3B0A0A; color: #FCA5A5; }
+
+  .btn-writeup {
+    padding: 8px 16px;
+    border-radius: 3px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    border: 1.5px solid currentColor;
+    background: transparent;
+    color: inherit;
+    white-space: nowrap;
+    transition: all 0.15s;
+  }
+
+  .btn-writeup:hover { opacity: 0.8; }
+
+  /* incident table */
+  .section-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--gray-500);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 10px;
+  }
+
+  .incidents-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 24px;
+    font-size: 13px;
+  }
+
+  .incidents-table thead th {
+    padding: 8px 12px;
+  }
+
+  .incidents-table td {
+    padding: 9px 12px;
+  }
+
+  .incident-code {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px;
+    padding: 2px 7px;
+    border-radius: 3px;
+    background: var(--gray-100);
+    color: var(--navy);
+  }
+
+  .incident-code.points { background: var(--red-bg); color: var(--red); }
+
+  .empty-state {
+    text-align: center;
+    padding: 32px;
+    color: var(--gray-500);
+    font-size: 13px;
+  }
+
+  /* monthly breakdown */
+  .monthly-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 24px;
+  }
+
+  .month-block {
+    background: var(--gray-100);
+    border-radius: 3px;
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .month-block .mo { font-size: 12px; color: var(--gray-700); }
+  .month-block .mo-pts {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .month-block.perfect { background: var(--green-bg); }
+  .month-block.perfect .mo { color: var(--green); }
+  .month-block.perfect .mo-pts { color: var(--green); }
+
+  /* ── WRITE-UP PRINT ── */
+  #print-area { display: none; }
+
+  @media print {
+    body > * { display: none !important; }
+    #print-area {
+      display: block !important;
+      font-family: Arial, sans-serif;
+      font-size: 11pt;
+      color: black;
+      margin: 0;
+      padding: 24pt;
+    }
+
+    .print-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 2pt solid black;
+      padding-bottom: 12pt;
+      margin-bottom: 20pt;
+    }
+
+    .print-header .co-name {
+      font-size: 16pt;
+      font-weight: bold;
+    }
+
+    .print-header .doc-title {
+      font-size: 14pt;
+      font-weight: bold;
+      text-align: right;
+    }
+
+    .print-section {
+      margin-bottom: 14pt;
+    }
+
+    .print-section-label {
+      font-size: 9pt;
+      font-weight: bold;
+      text-transform: uppercase;
+      letter-spacing: 0.5pt;
+      border-bottom: 0.5pt solid #ccc;
+      padding-bottom: 3pt;
+      margin-bottom: 8pt;
+    }
+
+    .print-fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 12pt;
+      margin-bottom: 10pt;
+    }
+
+    .print-field label {
+      display: block;
+      font-size: 8pt;
+      font-weight: bold;
+      text-transform: uppercase;
+      margin-bottom: 2pt;
+    }
+
+    .print-field .value {
+      border-bottom: 0.5pt solid black;
+      min-height: 16pt;
+      font-size: 11pt;
+      padding-bottom: 2pt;
+    }
+
+    .print-body-text {
+      border: 0.5pt solid #ccc;
+      padding: 10pt;
+      min-height: 100pt;
+      font-size: 11pt;
+      line-height: 1.6;
+    }
+
+    .print-incidents-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8pt;
+      font-size: 10pt;
+    }
+
+    .print-incidents-table th {
+      background: #eee;
+      padding: 4pt 8pt;
+      text-align: left;
+      font-weight: bold;
+      border: 0.5pt solid #ccc;
+    }
+
+    .print-incidents-table td {
+      padding: 4pt 8pt;
+      border: 0.5pt solid #ccc;
+    }
+
+    .print-sig-row {
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 20pt;
+      margin-top: 10pt;
+    }
+
+    .print-sig-line {
+      border-bottom: 0.5pt solid black;
+      min-height: 24pt;
+      margin-bottom: 4pt;
+    }
+
+    .print-sig-label {
+      font-size: 8pt;
+    }
+
+    .print-improvement {
+      border: 0.5pt solid #ccc;
+      padding: 8pt;
+      font-size: 11pt;
+      font-style: italic;
+    }
+  }
+
+  /* ── LOADING OVERLAY ── */
+  .loading-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10,22,40,0.85);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 999;
+    color: white;
+    gap: 16px;
+  }
+
+  .spinner {
+    width: 36px;
+    height: 36px;
+    border: 3px solid rgba(255,255,255,0.2);
+    border-top-color: white;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loading-text { font-size: 14px; color: rgba(255,255,255,0.7); }
+
+  /* ── RESPONSIVE ── */
+  @media (max-width: 900px) {
+    .stats-row { grid-template-columns: repeat(3, 1fr); }
+    .modal-stats { grid-template-columns: repeat(2, 1fr); }
+    .monthly-grid { grid-template-columns: repeat(3, 1fr); }
+  }
+
+  @media (max-width: 600px) {
+    .stats-row { grid-template-columns: repeat(2, 1fr); }
+    .controls-bar { flex-direction: column; align-items: stretch; }
+    .controls-bar input[type="text"] { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div class="loading-overlay" id="loading-overlay" style="display:none">
+  <div class="spinner"></div>
+  <div class="loading-text" id="loading-text">Loading attendance data…</div>
+</div>
+
+<!-- LOGIN -->
+<div id="login-screen">
+  <div class="login-box">
+    <div class="login-logo">
+      <div class="ceva-mark">CEVA</div>
+      <div class="title-block">
+        <h1>Attendance Points</h1>
+        <p>MAST · 16800639</p>
+      </div>
+    </div>
+    <h2>Sign in</h2>
+    <p class="subtitle">Access is restricted to authorized supervisors.</p>
+    <div class="form-group">
+      <label>Username</label>
+      <input type="text" id="login-user" placeholder="Enter your username" autocomplete="off">
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="login-pass" placeholder="Enter your password">
+    </div>
+    <button class="btn-primary" onclick="doLogin()">Sign in</button>
+    <div class="login-error" id="login-error">Incorrect username or password.</div>
+  </div>
+</div>
+
+<!-- APP -->
+<div id="app">
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="topbar-brand">
+        <div class="mark">C</div>
+        <span>Attendance Points <span class="sub">· MAST</span></span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="user-chip">
+        <div class="user-avatar" id="user-avatar">R</div>
+        <span id="user-display">Roy Newson</span>
+      </div>
+      <button class="btn-logout" onclick="doLogout()">Sign out</button>
+    </div>
+  </div>
+
+  <div class="main-container">
+    <!-- CONTROLS -->
+    <div class="controls-bar">
+      <input type="text" id="search-input" placeholder="Search employee…" oninput="renderTable()">
+      <select id="filter-supervisor" onchange="renderTable()">
+        <option value="">All supervisors</option>
+      </select>
+      <select id="filter-status" onchange="renderTable()">
+        <option value="">All statuses</option>
+        <option value="ACTIVE">Active</option>
+        <option value="PENDING">Pending</option>
+        <option value="INACTIVE">Inactive</option>
+        <option value="TERM">Termed</option>
+        <option value="PLOA">PLOA</option>
+        <option value="FLMA">FLMA</option>
+      </select>
+      <select id="filter-level" onchange="renderTable()">
+        <option value="">All point levels</option>
+        <option value="ok">Clean (0–3.5)</option>
+        <option value="verbal">Verbal warning (4–6.5)</option>
+        <option value="written">Written warning (7–9.5)</option>
+        <option value="final">Final warning (10–11.5)</option>
+        <option value="termination">Termination (12+)</option>
+      </select>
+      <button class="btn-refresh" id="refresh-btn" onclick="loadData()">↻ Refresh data</button>
+    </div>
+
+    <!-- STATS -->
+    <div class="stats-row">
+      <div class="stat-tile blue">
+        <div class="stat-label">CEVA Associates</div>
+        <div class="stat-value" id="stat-total">—</div>
+        <div class="stat-sub">Active headcount</div>
+      </div>
+      <div class="stat-tile green">
+        <div class="stat-label">Clean</div>
+        <div class="stat-value" id="stat-clean">—</div>
+        <div class="stat-sub">0 – 3.5 pts</div>
+      </div>
+      <div class="stat-tile yellow">
+        <div class="stat-label">Verbal warning</div>
+        <div class="stat-value" id="stat-verbal">—</div>
+        <div class="stat-sub">4 – 6.5 pts</div>
+      </div>
+      <div class="stat-tile orange">
+        <div class="stat-label">Written warning</div>
+        <div class="stat-value" id="stat-written">—</div>
+        <div class="stat-sub">7 – 9.5 pts</div>
+      </div>
+      <div class="stat-tile red">
+        <div class="stat-label">Final / Term</div>
+        <div class="stat-value" id="stat-final">—</div>
+        <div class="stat-sub">10+ pts</div>
+      </div>
+    </div>
+
+    <!-- EMPLOYEE SELECTOR -->
+    <div class="selector-card">
+      <span class="selector-label">Select Employee</span>
+      <select id="emp-select" onchange="selectEmployee(this.value)">
+        <option value="">— Choose an employee —</option>
+      </select>
+      <span class="emp-count-chip" id="emp-count-chip"></span>
+    </div>
+
+    <!-- DETAIL PANEL -->
+    <div class="detail-panel" id="detail-panel">
+      <div class="detail-empty" id="detail-empty">
+        <div>Select an employee above to view their attendance record.</div>
+        <div class="hint">Use the filters to narrow the list by supervisor, status, or point level.</div>
+      </div>
+      <div id="detail-content" style="display:none">
+        <div class="detail-topbar">
+          <div class="emp-info">
+            <h2 id="detail-name">—</h2>
+            <p id="detail-meta">—</p>
+          </div>
+          <div id="detail-status-badge"></div>
+        </div>
+        <div class="detail-body">
+          <div class="detail-stats">
+            <div class="detail-stat">
+              <div class="label">Rolling 12-mo</div>
+              <div class="value" id="detail-rolling">—</div>
+            </div>
+            <div class="detail-stat">
+              <div class="label">YTD Points</div>
+              <div class="value" id="detail-ytd">—</div>
+            </div>
+            <div class="detail-stat">
+              <div class="label">Incidents (12mo)</div>
+              <div class="value" id="detail-incidents">—</div>
+            </div>
+            <div class="detail-stat">
+              <div class="label">Perfect Months</div>
+              <div class="value" id="detail-perfect">—</div>
+            </div>
+          </div>
+
+          <div class="discipline-banner" id="detail-banner">
+            <div>
+              <div class="level-text" id="detail-banner-text">—</div>
+              <div class="level-sub" id="detail-banner-sub">—</div>
+            </div>
+            <button class="btn-writeup" id="detail-writeup-btn" onclick="generateWriteUp()" style="display:none">
+              Print write-up
+            </button>
+          </div>
+
+          <div class="section-label">Incidents (rolling 12 months)</div>
+          <table class="incidents-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Code</th>
+                <th>Points</th>
+                <th>Notes</th>
+              </tr>
+            </thead>
+            <tbody id="detail-incidents-tbody"></tbody>
+          </table>
+          <div id="detail-empty-incidents" class="empty-state" style="display:none">
+            No point-carrying incidents in the rolling 12-month window.
+          </div>
+
+          <div class="section-label" style="margin-top:24px">Monthly breakdown</div>
+          <div class="monthly-grid" id="detail-monthly-grid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PRINT AREA (invisible; shown only when printing) -->
+<div id="print-area"></div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  CONFIG
+// ═══════════════════════════════════════════════
+const SHEET_ID = '7184082547986308';
+const API_TOKEN = 'q7QFItlkpTYzl0aNtGVRHY0AjoOrwV0zGSXS5';
+const LOCATION = '16800639-MAST';
+const DEPARTMENT = 'Operations';
+const RESET_DATE = '2026-08-17'; // point reset date from your write-ups
+
+// Point values per code
+const POINT_VALUES = {
+  'CO (2-Pts)': 2,
+  'NCNS (6-Pts)': 6,
+  'EO (1-Pt)': 1,
+  'EO (0.5-Pt)': 0.5,
+  'TDY (1-Pt)': 1,
+  'TDY (0.5-Pt)': 0.5,
+  // Legacy codes from some columns
+  'NO-UEX': 1, 'NO-EX': 0,
+  'LE-UEX (1)': 1, 'LE-UEX (0.5)': 0.5,
+  'NCNS': 6,
+  'TDY (1)': 1, 'TDY (0.5)': 0.5,
+};
+
+// Thresholds
+const THRESHOLDS = [
+  { min: 12, level: 'termination', label: 'Termination', action: 'Termination' },
+  { min: 10, level: 'final',       label: 'Written Final Warning', action: 'Written Final Warning' },
+  { min: 7,  level: 'written',     label: 'Written Warning', action: 'Written Warning' },
+  { min: 4,  level: 'verbal',      label: 'Verbal Counseling', action: 'Verbal Counseling' },
+  { min: 0,  level: 'ok',          label: 'Good Standing', action: null },
+];
+
+// Users: { username, password, role, name, supervisor }
+// role: 'admin' | 'supervisor'
+const USERS = {
+  'admin':    { password: 'CevaMast2026!', role: 'admin',      name: 'Roy Newson',      supervisor: null },
+  'om':       { password: 'CevaMast2026!', role: 'admin',      name: 'Operations Mgr',  supervisor: null },
+  'sburgess': { password: 'Sup2026!',      role: 'supervisor', name: 'Sammy Burgess',   supervisor: 'Sammy Burgess' },
+  'msims':    { password: 'Sup2026!',      role: 'supervisor', name: 'Martavias Sims',  supervisor: 'Martavias Sims' },
+  'abouldin': { password: 'Sup2026!',      role: 'supervisor', name: 'Amber Bouldin',   supervisor: 'Amber Bouldin' },
+  'rfarmer':  { password: 'Sup2026!',      role: 'supervisor', name: 'Roderick Farmer', supervisor: 'Roderick Farmer' },
+  'abrazzel': { password: 'Sup2026!',      role: 'supervisor', name: 'Ahkeela Brazzel', supervisor: 'Ahkeela Brazzel' },
+};
+
+// ═══════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════
+let currentUser = null;
+let allEmployees = []; // processed CEVA-only employees
+let selectedEmp = null;
+
+// ═══════════════════════════════════════════════
+//  LOGIN
+// ═══════════════════════════════════════════════
+function doLogin() {
+  const user = document.getElementById('login-user').value.trim().toLowerCase();
+  const pass = document.getElementById('login-pass').value;
+  const errEl = document.getElementById('login-error');
+
+  if (USERS[user] && USERS[user].password === pass) {
+    currentUser = { username: user, ...USERS[user] };
+    errEl.style.display = 'none';
+    document.getElementById('login-screen').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+    document.getElementById('user-display').textContent = currentUser.name;
+    document.getElementById('user-avatar').textContent = currentUser.name.charAt(0);
+    setupSupervisorFilter();
+    loadData();
+  } else {
+    errEl.style.display = 'block';
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && document.getElementById('login-screen').style.display !== 'none') doLogin();
+});
+
+function doLogout() {
+  currentUser = null;
+  allEmployees = [];
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('login-screen').style.display = 'flex';
+  document.getElementById('login-user').value = '';
+  document.getElementById('login-pass').value = '';
+}
+
+// ═══════════════════════════════════════════════
+//  DATA LOADING
+// ═══════════════════════════════════════════════
+async function loadData() {
+  showLoading('Connecting to Smartsheet…');
+  try {
+    const url = `https://api.smartsheet.com/2.0/sheets/${SHEET_ID}?include=columnType`;
+    const resp = await fetch(url, {
+      headers: { 'Authorization': `Bearer ${API_TOKEN}`, 'Content-Type': 'application/json' }
+    });
+
+    if (!resp.ok) throw new Error(`API error ${resp.status}`);
+    const data = await resp.json();
+
+    setLoadingText('Processing employee data…');
+    processSheet(data);
+    renderStats();
+    renderDropdown();
+    hideLoading();
+  } catch(err) {
+    hideLoading();
+    alert('Could not load Smartsheet data: ' + err.message + '\n\nMake sure your browser allows cross-origin requests, or run this from a local server.');
+  }
+}
+
+function processSheet(data) {
+  const cols = data.columns;
+
+  // Map column titles to indices
+  const colMap = {};
+  cols.forEach((c, i) => { colMap[c.title] = i; });
+
+  // Identify date columns (format: M-DD or MM-DD)
+  const dateCols = cols.filter(c => /^\d{1,2}-\d{2}$/.test(c.title));
+
+  const today = new Date();
+  const twelveMonthsAgo = new Date(today);
+  twelveMonthsAgo.setFullYear(twelveMonthsAgo.getFullYear() - 1);
+
+  // Parse date column title to Date object (assume current or most recent year)
+  function parseColDate(title) {
+    const [m, d] = title.split('-').map(Number);
+    let year = today.getFullYear();
+    const candidate = new Date(year, m - 1, d);
+    // If that date is in the future by more than a week, it's likely last year
+    if (candidate > today && (candidate - today) > 7 * 86400000) {
+      year -= 1;
+    }
+    return new Date(year, m - 1, d);
+  }
+
+  allEmployees = [];
+
+  data.rows.forEach(row => {
+    const cells = row.cells;
+    if (!cells || cells.length === 0) return;
+
+    function cv(title) {
+      const idx = colMap[title];
+      if (idx === undefined) return null;
+      return cells[idx] ? (cells[idx].displayValue || cells[idx].value || null) : null;
+    }
+
+    const employer = cv('EMPLOYER');
+    if (employer !== 'CEVA') return; // Only CEVA associates
+
+    const name = cv('EMP NAME');
+    if (!name || name.trim() === '') return;
+
+    const emp = {
+      id: row.id,
+      name: name.trim(),
+      emp_num: cv('EMP #') || '',
+      supervisor: cv('SUPERVISOR') || '',
+      position: cv('POSITION') || '',
+      status: cv('STATUS') || 'ACTIVE',
+      hire_date: cv('Orientation Date / Hire Date'),
+      ytd_pts: parseFloat(cv('YTD Pts') || 0) || 0,
+      incidents: [],       // all point-carrying incidents in rolling 12 months
+      monthly_pts: {},     // { 'Nov 2025': 1.5, ... }
+      rolling_pts: 0,
+      writeup_history: [], // { date, level, pts } for prior write-ups (stored locally)
+    };
+
+    // Process each date column
+    dateCols.forEach(col => {
+      const idx = colMap[col.title];
+      if (idx === undefined) return;
+      const cell = cells[idx];
+      if (!cell) return;
+      const val = cell.displayValue || cell.value;
+      if (!val || val === 'YES' || val === 'PTO' || val === 'ATO' || val === 'PLOA' || val === 'FMLA') return;
+
+      const pts = POINT_VALUES[val];
+      if (!pts) return; // 0-point code
+
+      const colDate = parseColDate(col.title);
+      if (colDate > today) return; // future date, skip
+
+      // Monthly key
+      const mo = colDate.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+      emp.monthly_pts[mo] = (emp.monthly_pts[mo] || 0) + pts;
+
+      // Rolling 12-month window
+      if (colDate >= twelveMonthsAgo) {
+        emp.incidents.push({
+          date: colDate,
+          date_str: colDate.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }),
+          code: val,
+          pts: pts,
+        });
+        emp.rolling_pts += pts;
+      }
+    });
+
+    // Sort incidents chronologically
+    emp.incidents.sort((a, b) => a.date - b.date);
+
+    // Apply monthly perfect attendance reductions (full calendar months with 0 incidents)
+    emp.rolling_pts = Math.max(0, emp.rolling_pts - countPerfectMonthReductions(emp));
+
+    // Determine discipline level
+    emp.level = getLevel(emp.rolling_pts);
+
+    allEmployees.push(emp);
+  });
+
+  // Sort by rolling pts desc by default
+  allEmployees.sort((a, b) => b.rolling_pts - a.rolling_pts);
+}
+
+function countPerfectMonthReductions(emp) {
+  // A month earns -1 pt if the employee had ZERO point-carrying incidents
+  // the entire month (1st through last day) and that month is complete
+  const today = new Date();
+  const incidentDates = new Set(emp.incidents.map(i => `${i.date.getFullYear()}-${i.date.getMonth()}`));
+
+  let reductions = 0;
+  // Check the past 12 full months
+  for (let m = 1; m <= 12; m++) {
+    const checkMonth = new Date(today.getFullYear(), today.getMonth() - m, 1);
+    const key = `${checkMonth.getFullYear()}-${checkMonth.getMonth()}`;
+    const monthEnd = new Date(checkMonth.getFullYear(), checkMonth.getMonth() + 1, 0);
+
+    // Only count completed months
+    if (monthEnd > today) continue;
+
+    // Check if employee had any point-carrying incidents this month
+    const hadIncident = emp.incidents.some(i =>
+      i.date.getFullYear() === checkMonth.getFullYear() &&
+      i.date.getMonth() === checkMonth.getMonth()
+    );
+
+    if (!hadIncident) reductions++;
+  }
+  return reductions;
+}
+
+function getLevel(pts) {
+  for (const t of THRESHOLDS) {
+    if (pts >= t.min) return t;
+  }
+  return THRESHOLDS[THRESHOLDS.length - 1];
+}
+
+// ═══════════════════════════════════════════════
+//  UI HELPERS
+// ═══════════════════════════════════════════════
+function showLoading(msg) {
+  document.getElementById('loading-text').textContent = msg;
+  document.getElementById('loading-overlay').style.display = 'flex';
+}
+
+function setLoadingText(msg) {
+  document.getElementById('loading-text').textContent = msg;
+}
+
+function hideLoading() {
+  document.getElementById('loading-overlay').style.display = 'none';
+}
+
+function setupSupervisorFilter() {
+  const sel = document.getElementById('filter-supervisor');
+  const supervisors = ['Sammy Burgess', 'Roderick Farmer', 'Martavias Sims', 'Amber Bouldin', 'Ahkeela Brazzel'];
+  supervisors.forEach(s => {
+    const opt = document.createElement('option');
+    opt.value = s;
+    opt.textContent = s;
+    sel.appendChild(opt);
+  });
+
+  // If supervisor role, lock to their own view
+  if (currentUser.role === 'supervisor') {
+    sel.value = currentUser.supervisor;
+    sel.disabled = true;
+  }
+}
+
+function getFilteredEmployees() {
+  const search = document.getElementById('search-input').value.toLowerCase();
+  const supFilter = document.getElementById('filter-supervisor').value;
+  const statusFilter = document.getElementById('filter-status').value;
+  const levelFilter = document.getElementById('filter-level').value;
+
+  return allEmployees
+    .filter(e => {
+      if (search && !e.name.toLowerCase().includes(search) && !e.emp_num.includes(search)) return false;
+      if (supFilter && e.supervisor !== supFilter) return false;
+      if (statusFilter && e.status !== statusFilter) return false;
+      if (levelFilter && e.level.level !== levelFilter) return false;
+      return true;
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function ptsBadge(pts) {
+  const level = getLevel(pts);
+  const cls = level.level === 'ok' ? 'pts-green' :
+              level.level === 'verbal' ? 'pts-yellow' :
+              level.level === 'written' ? 'pts-orange' : 'pts-red';
+  return `<span class="pts-badge ${cls}">${pts % 1 === 0 ? pts : pts.toFixed(1)}</span>`;
+}
+
+function statusPill(s) {
+  const cls = `status-${(s||'active').toLowerCase().replace(/[^a-z]/g,'')}`;
+  return `<span class="status-pill ${cls}">${s || 'ACTIVE'}</span>`;
+}
+
+function levelLabel(emp) {
+  const l = emp.level;
+  if (l.level === 'ok') return '';
+  const flags = { verbal: 'flag-verbal', written: 'flag-written', final: 'flag-final', termination: 'flag-termination' };
+  const labels = { verbal: 'Verbal', written: 'Written', final: 'Final Warning', termination: 'TERM' };
+  return ` · <span class="alert-flag ${flags[l.level]}">${labels[l.level]}</span>`;
+}
+
+// ═══════════════════════════════════════════════
+//  STATS
+// ═══════════════════════════════════════════════
+function renderStats() {
+  const active = allEmployees.filter(e => e.status === 'ACTIVE' || e.status === 'PENDING' || !e.status);
+  document.getElementById('stat-total').textContent = active.length;
+  document.getElementById('stat-clean').textContent = active.filter(e => e.rolling_pts < 4).length;
+  document.getElementById('stat-verbal').textContent = active.filter(e => e.rolling_pts >= 4 && e.rolling_pts < 7).length;
+  document.getElementById('stat-written').textContent = active.filter(e => e.rolling_pts >= 7 && e.rolling_pts < 10).length;
+  document.getElementById('stat-final').textContent = active.filter(e => e.rolling_pts >= 10).length;
+}
+
+// ═══════════════════════════════════════════════
+//  DROPDOWN
+// ═══════════════════════════════════════════════
+function renderDropdown() {
+  const rows = getFilteredEmployees();
+  const sel = document.getElementById('emp-select');
+  const chip = document.getElementById('emp-count-chip');
+  const prevId = sel.value;
+
+  sel.innerHTML = '<option value="">— Choose an employee —</option>';
+
+  // Group by supervisor
+  const groups = {};
+  rows.forEach(e => {
+    const g = e.supervisor || 'Unassigned';
+    if (!groups[g]) groups[g] = [];
+    groups[g].push(e);
+  });
+
+  Object.keys(groups).sort().forEach(sup => {
+    const og = document.createElement('optgroup');
+    og.label = sup;
+    groups[sup].forEach(e => {
+      const opt = document.createElement('option');
+      opt.value = String(e.id);
+      const pts = e.rolling_pts % 1 === 0 ? e.rolling_pts : e.rolling_pts.toFixed(1);
+      const levelTxt = e.level.level !== 'ok' ? ` [${e.level.label}]` : '';
+      opt.textContent = `${e.name}  —  ${pts} pts${levelTxt}`;
+      og.appendChild(opt);
+    });
+    sel.appendChild(og);
+  });
+
+  chip.textContent = `${rows.length} employee${rows.length !== 1 ? 's' : ''}`;
+
+  // Re-select previously selected employee if still in list
+  if (prevId && rows.find(e => String(e.id) === prevId)) {
+    sel.value = prevId;
+  } else {
+    sel.value = '';
+    showDetailEmpty();
+  }
+}
+
+// Called by all filter changes
+function renderTable() { renderDropdown(); }
+
+function showDetailEmpty() {
+  document.getElementById('detail-empty').style.display = 'block';
+  document.getElementById('detail-content').style.display = 'none';
+}
+
+function selectEmployee(rowId) {
+  if (!rowId) { showDetailEmpty(); return; }
+  selectedEmp = allEmployees.find(e => String(e.id) === String(rowId));
+  if (!selectedEmp) { showDetailEmpty(); return; }
+
+  const emp = selectedEmp;
+
+  document.getElementById('detail-empty').style.display = 'none';
+  document.getElementById('detail-content').style.display = 'block';
+
+  document.getElementById('detail-name').textContent = emp.name;
+  document.getElementById('detail-meta').textContent =
+    `${emp.position} · EMP# ${emp.emp_num} · Supervisor: ${emp.supervisor} · ${statusPill(emp.status)}`;
+
+  document.getElementById('detail-rolling').textContent =
+    emp.rolling_pts % 1 === 0 ? emp.rolling_pts : emp.rolling_pts.toFixed(1);
+  document.getElementById('detail-ytd').textContent =
+    emp.ytd_pts % 1 === 0 ? emp.ytd_pts : emp.ytd_pts.toFixed(1);
+  document.getElementById('detail-incidents').textContent = emp.incidents.length;
+
+  const perfectMonths = countPerfectMonthReductions(emp);
+  document.getElementById('detail-perfect').textContent = perfectMonths;
+
+  // Discipline banner
+  const banner = document.getElementById('detail-banner');
+  const level = emp.level;
+  banner.className = `discipline-banner ${level.level}`;
+  const writeupBtn = document.getElementById('detail-writeup-btn');
+
+  if (level.level === 'ok') {
+    document.getElementById('detail-banner-text').textContent = 'Good Standing';
+    document.getElementById('detail-banner-sub').textContent =
+      `${emp.rolling_pts} pts — below the 4-point verbal threshold`;
+    writeupBtn.style.display = 'none';
+  } else {
+    document.getElementById('detail-banner-text').textContent = `${level.label} — ${emp.rolling_pts} points`;
+    const nextThreshold = THRESHOLDS.find(t => t.min > level.min && t.min <= 12);
+    const ptsToNext = nextThreshold ? (nextThreshold.min - emp.rolling_pts).toFixed(1) : null;
+    document.getElementById('detail-banner-sub').textContent =
+      level.level === 'termination'
+        ? 'At or above 12 points — eligible for termination'
+        : `${ptsToNext} more point${ptsToNext == 1 ? '' : 's'} to ${THRESHOLDS.find(t => t.min > level.min)?.label || 'termination'}`;
+    writeupBtn.style.display = 'inline-block';
+  }
+
+  // Incidents table
+  const tbody = document.getElementById('detail-incidents-tbody');
+  const emptyEl = document.getElementById('detail-empty-incidents');
+
+  if (emp.incidents.length === 0) {
+    tbody.innerHTML = '';
+    emptyEl.style.display = 'block';
+  } else {
+    emptyEl.style.display = 'none';
+    tbody.innerHTML = emp.incidents.map(i => `
+      <tr>
+        <td>${i.date_str}</td>
+        <td><span class="incident-code${i.pts > 0 ? ' points' : ''}">${i.code}</span></td>
+        <td>${i.pts % 1 === 0 ? i.pts : i.pts.toFixed(1)}</td>
+        <td></td>
+      </tr>
+    `).join('');
+  }
+
+  renderMonthlyGrid(emp);
+}
+
+function renderMonthlyGrid(emp) {
+  const grid = document.getElementById('detail-monthly-grid');
+  const today = new Date();
+  const months = [];
+
+  for (let m = 11; m >= 0; m--) {
+    const d = new Date(today.getFullYear(), today.getMonth() - m, 1);
+    const key = d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+    const pts = emp.monthly_pts[key] || 0;
+    const isComplete = m > 0;
+    const isPerfect = isComplete && pts === 0;
+    months.push({ key, pts, isPerfect });
+  }
+
+  grid.innerHTML = months.map(mo => `
+    <div class="month-block ${mo.isPerfect ? 'perfect' : ''}">
+      <span class="mo">${mo.key}</span>
+      <span class="mo-pts">${mo.pts === 0 ? '—' : (mo.pts % 1 === 0 ? mo.pts : mo.pts.toFixed(1))}</span>
+    </div>
+  `).join('');
+}
+
+// ═══════════════════════════════════════════════
+//  WRITE-UP GENERATOR
+// ═══════════════════════════════════════════════
+function generateWriteUp() {
+  const emp = selectedEmp;
+  if (!emp) return;
+
+  const level = emp.level;
+  const today = new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+
+  // Determine which incidents to show (since last write-up)
+  // For now: show all rolling 12-month incidents
+  // This can be enhanced with stored write-up history
+  const incidentsToShow = emp.incidents;
+  const ptsSince = incidentsToShow.reduce((s, i) => s + i.pts, 0);
+
+  const levelLabel = level.label.toUpperCase();
+  const prevLevels = THRESHOLDS.filter(t => t.min > 0 && t.min < level.min);
+  const prevLabel = prevLevels.length > 0 ? prevLevels[prevLevels.length - 1].label : null;
+
+  let bodyText = '';
+  if (prevLabel) {
+    bodyText = `This is to notify you that since your ${prevLabel} issued previously, you have accumulated an additional ${ptsSince % 1 === 0 ? ptsSince : ptsSince.toFixed(1)} attendance point${ptsSince !== 1 ? 's' : ''}, bringing your total to ${emp.rolling_pts % 1 === 0 ? emp.rolling_pts : emp.rolling_pts.toFixed(1)} attendance points.
+
+In accordance with the company's attendance policy, the maximum number of attendance points allowed is 12. Accumulation of 12 or more attendance points may result in termination of employment.
+
+This notice serves as a ${levelLabel}. Additional attendance violations resulting in attendance points may lead to further progressive discipline, up to and including termination of employment.
+
+You are expected to maintain regular and reliable attendance moving forward and to follow all call-out and attendance procedures.`;
+  } else {
+    bodyText = `This is to notify you that you have accumulated a total of ${emp.rolling_pts % 1 === 0 ? emp.rolling_pts : emp.rolling_pts.toFixed(1)} attendance points.
+
+In accordance with the company's attendance policy, the maximum number of attendance points allowed is 12. Accumulation of 12 or more attendance points may result in termination of employment.
+
+This notice serves as a ${levelLabel}. Additional attendance violations resulting in attendance points may lead to further progressive discipline, up to and including termination of employment.
+
+You are expected to maintain regular and reliable attendance moving forward and to follow all call-out and attendance procedures.`;
+  }
+
+  const incidentRows = incidentsToShow.map(i => `
+    <tr>
+      <td>${i.date_str}</td>
+      <td>${i.code}</td>
+      <td>${i.pts % 1 === 0 ? i.pts : i.pts.toFixed(1)}</td>
+    </tr>
+  `).join('');
+
+  const printHtml = `
+    <div class="print-header">
+      <div class="co-name">CEVA Logistics</div>
+      <div class="doc-title">EMPLOYEE WARNING NOTICE</div>
+    </div>
+
+    <div class="print-section">
+      <div class="print-fields">
+        <div class="print-field" style="grid-column:1/3">
+          <label>Employee Name</label>
+          <div class="value">${emp.name}</div>
+        </div>
+        <div class="print-field">
+          <label>Employee #</label>
+          <div class="value">${emp.emp_num}</div>
+        </div>
+      </div>
+      <div class="print-fields">
+        <div class="print-field">
+          <label>Employee Title</label>
+          <div class="value">${emp.position}</div>
+        </div>
+        <div class="print-field">
+          <label>Location</label>
+          <div class="value">${LOCATION}</div>
+        </div>
+        <div class="print-field">
+          <label>Department</label>
+          <div class="value">${DEPARTMENT}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="print-section">
+      <div class="print-section-label">Previous Warnings</div>
+      <table class="print-incidents-table" style="margin-bottom:8pt">
+        <thead><tr><th>Warning Type</th><th>Date</th><th>Type of Occurrence</th></tr></thead>
+        <tbody>
+          <tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>
+          <tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="print-section">
+      <div class="print-section-label">Violation Type</div>
+      <p>This is a <strong>${levelLabel}</strong> for <strong>attendance</strong>.</p>
+    </div>
+
+    <div class="print-section">
+      <div class="print-section-label">Details of Incident</div>
+      <div class="print-fields" style="grid-template-columns:1fr auto;gap:8pt;margin-bottom:8pt">
+        <div></div>
+        <div class="print-field">
+          <label>Date of Incident</label>
+          <div class="value">${today}</div>
+        </div>
+      </div>
+      <div class="print-body-text" style="white-space:pre-line">${bodyText}</div>
+      ${incidentsToShow.length > 0 ? `
+      <table class="print-incidents-table" style="margin-top:10pt">
+        <thead><tr><th>Date</th><th>Code</th><th>Points</th></tr></thead>
+        <tbody>${incidentRows}</tbody>
+        <tfoot>
+          <tr>
+            <td colspan="2"><strong>Rolling 12-Month Total</strong></td>
+            <td><strong>${emp.rolling_pts % 1 === 0 ? emp.rolling_pts : emp.rolling_pts.toFixed(1)}</strong></td>
+          </tr>
+        </tfoot>
+      </table>` : ''}
+    </div>
+
+    <div class="print-section">
+      <div class="print-section-label">Employee Statement</div>
+      <div class="print-body-text" style="min-height:60pt">&nbsp;</div>
+    </div>
+
+    <div class="print-section">
+      <div class="print-section-label">Improvement Required</div>
+      <div class="print-improvement">Immediate and sustained improvement is required. Failure to make immediate and sustained improvement may result in further disciplinary action up to and including termination.</div>
+    </div>
+
+    <div class="print-section" style="margin-top:20pt">
+      <div class="print-sig-row">
+        <div>
+          <div class="print-sig-line"></div>
+          <div class="print-sig-label">Supervisor Name (Print)</div>
+        </div>
+        <div>
+          <div class="print-sig-line"></div>
+          <div class="print-sig-label">Date</div>
+        </div>
+      </div>
+      <div class="print-sig-row" style="margin-top:16pt">
+        <div>
+          <div class="print-sig-line"></div>
+          <div class="print-sig-label">Supervisor Signature</div>
+        </div>
+        <div>
+          <div class="print-sig-line"></div>
+          <div class="print-sig-label">Date</div>
+        </div>
+      </div>
+      <div style="margin-top:8pt;font-size:9pt;font-style:italic">I have read this Employee Warning Notice and understand it.</div>
+      <div class="print-sig-row" style="margin-top:8pt">
+        <div>
+          <div class="print-sig-line"></div>
+          <div class="print-sig-label">Employee Signature</div>
+        </div>
+        <div>
+          <div class="print-sig-line"></div>
+          <div class="print-sig-label">Date</div>
+        </div>
+      </div>
+      <div class="print-sig-row" style="margin-top:16pt">
+        <div>
+          <div class="print-sig-line"></div>
+          <div class="print-sig-label">Witness Signature</div>
+        </div>
+        <div>
+          <div class="print-sig-line"></div>
+          <div class="print-sig-label">Date</div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('print-area').innerHTML = printHtml;
+  window.print();
+}
+</script>
+</body>
+</html>
