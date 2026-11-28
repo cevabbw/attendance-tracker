@@ -561,13 +561,15 @@ function fmtPts(n){
 function calcPoints(emp){
   if(!emp.incidents) return 0;
   const co = cutoff();
-  return emp.incidents.reduce((sum, inc)=>{
+  const total = emp.incidents.reduce((sum, inc)=>{
     if(new Date(inc.date+'T12:00:00') < co) return sum;
     const base = POINT_VALUES[inc.type] ?? 0;
     const pts  = inc.ptsOverride !== undefined && inc.ptsOverride !== null && inc.ptsOverride !== ''
                  ? parseFloat(inc.ptsOverride) : base;
     return sum + pts;
   }, 0);
+  // Perfect Month credits cap at -4; expired credits just disappear silently (no penalty)
+  return Math.max(total, -4);
 }
 
 function getLevel(pts){
@@ -889,6 +891,15 @@ window.addIncident = async function(){
 
   if(!date){ toast('Please select a date.'); return; }
 
+  // Determine the point value this new incident would add
+  const newPts = ptsRaw !== '' ? parseFloat(ptsRaw) : (POINT_VALUES[type] ?? 0);
+
+  // Block if it's a negative-point credit and the employee is already maxed at -4
+  if(newPts < 0 && calcPoints(emp) <= -4){
+    toast('Negative point max reached. This employee already has the maximum of -4 Perfect Month credits.');
+    return;
+  }
+
   const incData = { date, type, notes };
   if(ptsRaw !== '') incData.ptsOverride = parseFloat(ptsRaw);
 
@@ -1022,6 +1033,9 @@ window.renderRolloff = function(){
       if(expDate < now) return; // already expired
       const pts = inc.ptsOverride !== undefined && inc.ptsOverride !== null && inc.ptsOverride !== ''
                   ? parseFloat(inc.ptsOverride) : (POINT_VALUES[inc.type]??0);
+      // Only show positive-point incidents in roll-off — Perfect Month credits
+      // and zero-point entries don't hurt the employee when they expire
+      if(pts <= 0) return;
       const row = { empName: emp.name, empId: emp.empId||'—', empDocId: emp.docId,
                     date: inc.date, type: inc.type, pts, expDate };
       if(expDate <= in30) expiring30.push(row);
