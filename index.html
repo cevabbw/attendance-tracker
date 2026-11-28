@@ -357,6 +357,51 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
         </div>
         <div id="emp-list-container"><div class="loading">Loading employees…</div></div>
       </div>
+    </div>
+
+    <!-- ROLL-OFF TAB -->
+    <div class="panel" id="tab-rolloff">
+      <div class="card">
+        <div class="card-header">
+          <h2>Point Roll-Off Dashboard</h2>
+          <button class="btn btn-ghost" onclick="renderRolloff()">↻ Refresh</button>
+        </div>
+        <p class="section-note">Points expire 12 months after each incident date. Perfect month = -1 pt credit.</p>
+        <div id="rolloff-content"><div class="loading">Loading…</div></div>
+      </div>
+    </div>
+
+    <!-- INACTIVE EMPLOYEES TAB -->
+    <div class="panel" id="tab-inactive">
+      <div class="card">
+        <div class="card-header"><h2>Inactive Employees</h2></div>
+        <p class="section-note">Inactive employees keep all of their incidents and discipline history. Marked one by mistake? Click Reactivate and they move back to the Employees tab.</p>
+        <div class="emp-search-row">
+          <input type="text" id="inactive-search" placeholder="Search by name or ID…" oninput="renderInactiveList()">
+        </div>
+        <div id="inactive-list-container"><div class="loading">Loading…</div></div>
+      </div>
+    </div>
+
+    <!-- USERS TAB (admin only) -->
+    <div class="panel" id="tab-users">
+      <div class="card" id="requests-card">
+        <div class="card-header"><h2>Pending Requests</h2></div>
+        <div id="requests-list"><div class="loading">Loading…</div></div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <h2>Manage Users</h2>
+          <button class="btn btn-primary" onclick="openAddUser()">+ Add User Directly</button>
+        </div>
+        <div id="users-list"><div class="loading">Loading…</div></div>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+</div><!-- /app -->
+
+<!-- EMPLOYEE DETAIL POP-UP -->
       <div class="detail-overlay" id="detail-overlay" onclick="if(event.target===this)closeDetail()">
       <div class="detail-panel" id="detail-panel">
         <div class="detail-header">
@@ -437,49 +482,6 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
         </table>
       </div>
       </div>
-    </div>
-
-    <!-- ROLL-OFF TAB -->
-    <div class="panel" id="tab-rolloff">
-      <div class="card">
-        <div class="card-header">
-          <h2>Point Roll-Off Dashboard</h2>
-          <button class="btn btn-ghost" onclick="renderRolloff()">↻ Refresh</button>
-        </div>
-        <p class="section-note">Points expire 12 months after each incident date. Perfect month = -1 pt credit.</p>
-        <div id="rolloff-content"><div class="loading">Loading…</div></div>
-      </div>
-    </div>
-
-    <!-- INACTIVE EMPLOYEES TAB -->
-    <div class="panel" id="tab-inactive">
-      <div class="card">
-        <div class="card-header"><h2>Inactive Employees</h2></div>
-        <p class="section-note">Inactive employees keep all of their incidents and discipline history. Marked one by mistake? Click Reactivate and they move back to the Employees tab.</p>
-        <div class="emp-search-row">
-          <input type="text" id="inactive-search" placeholder="Search by name or ID…" oninput="renderInactiveList()">
-        </div>
-        <div id="inactive-list-container"><div class="loading">Loading…</div></div>
-      </div>
-    </div>
-
-    <!-- USERS TAB (admin only) -->
-    <div class="panel" id="tab-users">
-      <div class="card" id="requests-card">
-        <div class="card-header"><h2>Pending Requests</h2></div>
-        <div id="requests-list"><div class="loading">Loading…</div></div>
-      </div>
-      <div class="card">
-        <div class="card-header">
-          <h2>Manage Users</h2>
-          <button class="btn btn-primary" onclick="openAddUser()">+ Add User Directly</button>
-        </div>
-        <div id="users-list"><div class="loading">Loading…</div></div>
-      </div>
-    </div>
-
-  </div><!-- /main -->
-</div><!-- /app -->
 
 <!-- ADD/EDIT EMPLOYEE MODAL -->
 <div class="modal-overlay" id="emp-modal" style="display:none" onclick="if(event.target===this)closeEmpModal()">
@@ -505,10 +507,14 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
     <label>Department</label><input type="text" id="emp-dept" placeholder="e.g. Outbound, Inbound">
     <label>Hire Date</label><input type="date" id="emp-hire">
     <label>Status</label>
-    <select id="emp-status">
+    <select id="emp-status" onchange="toggleReason()">
       <option value="active">Active</option>
       <option value="inactive">Inactive</option>
     </select>
+    <div id="emp-reason-wrap" style="display:none">
+      <label>Reason for making inactive <span style="color:var(--bad)">(required)</span></label>
+      <textarea id="emp-reason" rows="3" placeholder="e.g. Resigned, terminated, transferred, on leave…" style="width:100%;padding:9px 12px;border:1px solid var(--border2);border-radius:7px;font-size:14px;margin-bottom:14px;background:var(--bg);color:var(--text);font-family:inherit;resize:vertical"></textarea>
+    </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeEmpModal()">Cancel</button>
       <button class="btn btn-primary" onclick="saveEmployee()">Save</button>
@@ -906,7 +912,7 @@ window.renderInactiveList = function(){
     return;
   }
   let html = `<table class="emp-table">
-    <thead><tr><th>Name</th><th>ID</th><th>Dept</th><th>Hire Date</th><th>Inactive Since</th><th>Points</th><th></th></tr></thead><tbody>`;
+    <thead><tr><th>Name</th><th>ID</th><th>Dept</th><th>Hire Date</th><th>Inactive Since</th><th>Reason</th><th>Points</th><th></th></tr></thead><tbody>`;
   list.forEach(emp => {
     html += `<tr style="cursor:pointer" onclick="switchToEmployee('${emp.docId}')">
       <td><b>${esc(emp.name)}</b></td>
@@ -914,6 +920,7 @@ window.renderInactiveList = function(){
       <td>${esc(emp.dept||'—')}</td>
       <td>${fmtDate(emp.hireDate)}</td>
       <td>${emp.inactiveDate ? fmtDate(emp.inactiveDate) : '—'}</td>
+      <td style="max-width:260px">${esc(emp.inactiveReason||'—')}</td>
       <td><b>${fmtPts(calcPoints(emp))}</b></td>
       <td>${canEdit ? `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();reactivateEmployee('${emp.docId}')">Reactivate</button>` : ''}</td>
     </tr>`;
@@ -925,7 +932,7 @@ window.renderInactiveList = function(){
 window.reactivateEmployee = async function(docId){
   if(userRole !== 'edit' && userRole !== 'admin'){ toast('Read-only access.'); return; }
   try {
-    await updateDoc(doc(fs, 'employees', docId), { status:'active', inactiveDate:'' });
+    await updateDoc(doc(fs, 'employees', docId), { status:'active', inactiveDate:'', inactiveReason:'' });
     toast('Employee reactivated and moved back to Employees.');
   } catch(e){ toast('Error: ' + e.message); }
 };
@@ -976,7 +983,7 @@ window.renderDetail = function(docId){
   if(isInactive(emp)){
     banner.style.background = '#e2e8f0';
     banner.style.color      = '#334155';
-    banner.textContent      = `INACTIVE${emp.inactiveDate ? ' since ' + fmtDate(emp.inactiveDate) : ''} — history kept. Use Edit Employee to set Status back to Active.`;
+    banner.textContent      = `INACTIVE${emp.inactiveDate ? ' since ' + fmtDate(emp.inactiveDate) : ''}${emp.inactiveReason ? ' — Reason: ' + emp.inactiveReason : ''} (history kept; use Edit Employee to set Status back to Active)`;
   }
 
   // Set default date to today
@@ -1096,6 +1103,8 @@ window.openAddEmployee = function(){
   $('emp-dept').value     = '';
   $('emp-hire').value     = '';
   $('emp-status').value   = 'active';
+  $('emp-reason').value   = '';
+  toggleReason();
   $('emp-modal').style.display = 'flex';
 };
 
@@ -1112,7 +1121,15 @@ window.openEditEmployee = function(){
   $('emp-dept').value     = emp.dept||'';
   $('emp-hire').value     = emp.hireDate||'';
   $('emp-status').value   = emp.status === 'inactive' ? 'inactive' : 'active';
+  $('emp-reason').value   = emp.inactiveReason || '';
+  toggleReason();
   $('emp-modal').style.display = 'flex';
+};
+
+window.toggleReason = function(){
+  const inactive = $('emp-status').value === 'inactive';
+  $('emp-reason-wrap').style.display = inactive ? 'block' : 'none';
+  if(inactive) setTimeout(() => $('emp-reason').focus(), 0);
 };
 
 window.closeEmpModal = function(){
@@ -1131,9 +1148,18 @@ window.saveEmployee = async function(){
 
   if(!name){ toast('Employee name is required.'); return; }
 
+  const reason = $('emp-reason').value.trim();
+  if(status === 'inactive' && !reason){
+    toast('A reason is required to make an employee inactive.');
+    $('emp-reason-wrap').style.display = 'block';
+    $('emp-reason').focus();
+    return;
+  }
+
   const prev = editingEmpDocId ? employees.find(e => e.docId === editingEmpDocId) : null;
   const inactiveDate = status === 'inactive' ? ((prev && prev.inactiveDate) || todayStr()) : '';
-  const data = { name, empId, title, shift, hireDate: hire, dept, status, inactiveDate };
+  const inactiveReason = status === 'inactive' ? reason : '';
+  const data = { name, empId, title, shift, hireDate: hire, dept, status, inactiveDate, inactiveReason };
   const movedToInactive = status === 'inactive' && !(prev && prev.status === 'inactive');
 
   try {
