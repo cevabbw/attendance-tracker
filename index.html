@@ -366,7 +366,7 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
           <h2>Point Roll-Off Dashboard</h2>
           <button class="btn btn-ghost" onclick="renderRolloff()">↻ Refresh</button>
         </div>
-        <p class="section-note">Points expire 12 months after each incident date. Perfect month = -1 pt credit.</p>
+        <p class="section-note">Points reach 12 months after each incident date and stay on the employee until you click Apply Roll Off. Perfect month = -1 pt credit.</p>
         <div id="rolloff-content"><div class="loading">Loading…</div></div>
       </div>
     </div>
@@ -417,6 +417,7 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
           <div class="points-big" id="det-pts"></div>
           <div class="points-label">rolling 12-month points</div>
         </div>
+        <div id="det-rolloff"></div>
         <!-- DISCIPLINE TRACKER -->
         <div class="disc-tracker" id="disc-tracker-wrap">
           <h3>Discipline Issued</h3>
@@ -635,9 +636,18 @@ function todayStr(){
 
 function cutoff(){ const d=new Date(); d.setFullYear(d.getFullYear()-1); return d; }
 
+function incValue(inc){
+  return inc.ptsOverride !== undefined && inc.ptsOverride !== null && inc.ptsOverride !== ''
+         ? parseFloat(inc.ptsOverride) : (POINT_VALUES[inc.type] ?? 0);
+}
+function isRolledOff(inc){ return inc.rolledOff === true; }
+function pastTwelveMonths(inc){ return !!inc.date && new Date(inc.date+'T12:00:00') < cutoff(); }
+// Points past 12 months stay on the employee until a supervisor clicks Apply Roll Off.
+function isDue(inc){ return !isRolledOff(inc) && pastTwelveMonths(inc) && incValue(inc) > 0; }
+// "Expired" = no longer counts toward the total: rolled off, or an old credit / zero-point entry
 function isExpired(inc){
-  if(!inc.date) return false;
-  return new Date(inc.date+'T12:00:00') < cutoff();
+  if(isRolledOff(inc)) return true;
+  return pastTwelveMonths(inc) && incValue(inc) <= 0;
 }
 
 function expiryDate(inc){
@@ -656,11 +666,8 @@ function calcPoints(emp){
   if(!emp.incidents) return 0;
   const co = cutoff();
   const total = emp.incidents.reduce((sum, inc)=>{
-    if(new Date(inc.date+'T12:00:00') < co) return sum;
-    const base = POINT_VALUES[inc.type] ?? 0;
-    const pts  = inc.ptsOverride !== undefined && inc.ptsOverride !== null && inc.ptsOverride !== ''
-                 ? parseFloat(inc.ptsOverride) : base;
-    return sum + pts;
+    if(isExpired(inc)) return sum;
+    return sum + incValue(inc);
   }, 0);
   // Perfect Month credits cap at -4; expired credits just disappear silently (no penalty)
   return Math.max(total, -4);
@@ -992,7 +999,56 @@ window.renderDetail = function(docId){
   // Load discipline tracker
   loadDiscTracker(docId);
 
+  renderDetailRolloff(emp);
   renderIncidentTable(emp);
+};
+
+function renderDetailRolloff(emp){
+  const box = $('det-rolloff');
+  if(!box) return;
+  const canEdit = userRole === 'edit' || userRole === 'admin';
+  const due = (emp.incidents||[]).filter(isDue).sort((a,b) => (a.date||'').localeCompare(b.date||''));
+  if(!due.length){
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML = `<div style="border:1px solid var(--warn);background:#fffbeb;border-radius:8px;padding:12px 16px;margin-bottom:20px">
+    <div style="font-weight:800;font-size:14px;margin-bottom:8px">Points Due to Roll Off (${due.length})</div>
+    <table class="rolloff-table" style="width:100%">
+      <thead><tr><th>Incident Date</th><th>Type</th><th>Points</th><th>Notes</th><th>12 Months On</th><th></th></tr></thead>
+      <tbody>${due.map(i => `<tr>
+        <td>${fmtDate(i.date)}</td>
+        <td>${esc(i.type)}</td>
+        <td><b>+${fmtPts(incValue(i))}</b></td>
+        <td>${esc(i.notes||'')}</td>
+        <td>${expiryDate(i)}</td>
+        <td>${canEdit ? `<button class="btn btn-primary btn-sm" onclick="applyRollOff('${emp.docId}','${i.docId}')">Apply Roll Off</button>` : ''}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+  </div>`;
+}
+
+async function setRollOff(empDocId, incDocId, on){
+  if(userRole !== 'edit' && userRole !== 'admin'){ toast('Read-only access.'); return; }
+  const upd = on ? { rolledOff:true, rolledOffDate: todayStr() } : { rolledOff:false, rolledOffDate:'' };
+  try {
+    await updateDoc(doc(fs, 'employees', empDocId, 'incidents', incDocId), upd);
+    const empLocal = employees.find(e => e.docId === empDocId);
+    if(empLocal){
+      const inc = (empLocal.incidents||[]).find(i => i.docId === incDocId);
+      if(inc) Object.assign(inc, upd);
+      updateStats();
+      renderEmployeeList();
+      renderInactiveList();
+      if(openEmpId === empDocId) renderDetail(empDocId);
+      if($('tab-rolloff').classList.contains('active')) renderRolloff();
+      toast(on ? `Rolled off. New total: ${fmtPts(calcPoints(empLocal))} pts.` : `Roll-off undone. Total: ${fmtPts(calcPoints(empLocal))} pts.`);
+    }
+  } catch(e){ toast('Error: ' + e.message); }
+}
+window.applyRollOff = (empDocId, incDocId) => setRollOff(empDocId, incDocId, true);
+window.undoRollOff  = (empDocId, incDocId) => {
+  if(confirm('Undo this roll-off? The points will count again.')) setRollOff(empDocId, incDocId, false);
 };
 
 function renderIncidentTable(emp){
@@ -1016,8 +1072,12 @@ function renderIncidentTable(emp){
       <td>${esc(inc.type)}</td>
       <td class="pts-cell ${ptsClass}">${ptsStr}</td>
       <td>${esc(inc.notes||'')}</td>
-      <td>${expired ? '(expired)' : expiryDate(inc)}</td>
-      <td>${expired ? '<span style="color:var(--text3);font-size:11px">Expired</span>' : '<span style="color:var(--good);font-size:11px">Active</span>'}</td>
+      <td>${isRolledOff(inc) ? '(rolled off)' : isDue(inc) ? '<b style="color:var(--warn)">Due now</b>' : expired ? '(expired)' : expiryDate(inc)}</td>
+      <td>${isRolledOff(inc)
+          ? `<span style="color:var(--text3);font-size:11px">Rolled off${inc.rolledOffDate ? ' ' + fmtDate(inc.rolledOffDate) : ''}</span>${canEdit ? ` <a href="#" style="font-size:11px;color:var(--blue)" onclick="undoRollOff('${emp.docId}','${inc.docId}');return false">Undo</a>` : ''}`
+          : isDue(inc) ? '<span style="color:var(--warn);font-size:11px;font-weight:700">Due to roll off</span>'
+          : expired ? '<span style="color:var(--text3);font-size:11px">Expired</span>'
+          : '<span style="color:var(--good);font-size:11px">Active</span>'}</td>
       <td>${canEdit ? `<button class="btn btn-danger btn-sm" onclick="deleteIncident('${emp.docId}','${inc.docId}')">✕</button>` : ''}</td>
     </tr>`;
   }).join('');
@@ -1206,23 +1266,25 @@ window.renderRolloff = function(){
   // Incidents expiring in next 30 days
   const expiring30 = [];
   const expiring90 = [];
+  const dueNow = [];
   activeEmps().forEach(emp => {
     (emp.incidents||[]).forEach(inc => {
       if(!inc.date) return;
+      if(isRolledOff(inc)) return;
       const incDate = new Date(inc.date+'T12:00:00');
       const expDate = new Date(incDate); expDate.setFullYear(expDate.getFullYear()+1);
-      if(expDate < now) return; // already expired
-      const pts = inc.ptsOverride !== undefined && inc.ptsOverride !== null && inc.ptsOverride !== ''
-                  ? parseFloat(inc.ptsOverride) : (POINT_VALUES[inc.type]??0);
+      const pts = incValue(inc);
       // Only show positive-point incidents in roll-off — Perfect Month credits
       // and zero-point entries don't hurt the employee when they expire
       if(pts <= 0) return;
-      const row = { empName: emp.name, empId: emp.empId||'—', empDocId: emp.docId,
+      const row = { empName: emp.name, empId: emp.empId||'—', empDocId: emp.docId, incDocId: inc.docId,
                     date: inc.date, type: inc.type, pts, expDate };
-      if(expDate <= in30) expiring30.push(row);
+      if(expDate < now) dueNow.push(row);
+      else if(expDate <= in30) expiring30.push(row);
       else if(expDate <= in90) expiring90.push(row);
     });
   });
+  dueNow.sort((a,b) => a.expDate - b.expDate);
   expiring30.sort((a,b) => a.expDate - b.expDate);
   expiring90.sort((a,b) => a.expDate - b.expDate);
 
@@ -1232,20 +1294,26 @@ window.renderRolloff = function(){
     .filter(e => e.pts >= 4)
     .sort((a,b) => b.pts - a.pts);
 
-  function rollTable(rows){
+  const canEditRO = userRole === 'edit' || userRole === 'admin';
+  function rollTable(rows, withBtn){
     if(!rows.length) return '<p style="color:var(--text2);font-size:13px;padding:8px 0">None.</p>';
     return `<table class="rolloff-table">
-      <thead><tr><th>Employee</th><th>ID</th><th>Incident Date</th><th>Type</th><th>Points</th><th>Expires</th></tr></thead>
+      <thead><tr><th>Employee</th><th>ID</th><th>Incident Date</th><th>Type</th><th>Points</th><th>${withBtn?'12 Months On':'Expires'}</th>${withBtn?'<th></th>':''}</tr></thead>
       <tbody>${rows.map(r=>`<tr>
         <td><a href="#" style="color:var(--blue)" onclick="switchToEmployee('${r.empDocId}');return false">${esc(r.empName)}</a></td>
         <td>${esc(r.empId)}</td><td>${fmtDate(r.date)}</td><td>${esc(r.type)}</td>
         <td>${r.pts>0?'+':''}<b>${fmtPts(r.pts)}</b></td>
         <td><b>${fmtDate(r.expDate)}</b></td>
+        ${withBtn ? `<td>${canEditRO ? `<button class="btn btn-primary btn-sm" onclick="applyRollOff('${r.empDocId}','${r.incDocId}')">Apply Roll Off</button>` : ''}</td>` : ''}
       </tr>`).join('')}</tbody>
     </table>`;
   }
 
   container.innerHTML = `
+    <div class="rolloff-section">
+      <h3>✅ Ready to Roll Off — 12 Months Reached (${dueNow.length})</h3>
+      ${rollTable(dueNow, true)}
+    </div>
     <div class="rolloff-section">
       <h3>⚠ Points Expiring in Next 30 Days (${expiring30.length})</h3>
       ${rollTable(expiring30)}
