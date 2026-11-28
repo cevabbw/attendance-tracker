@@ -331,6 +331,7 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
   <div class="tabs" id="tab-nav">
     <button type="button" class="tab active" onclick="switchTab('employees',this)">Employees</button>
     <button type="button" class="tab" onclick="switchTab('rolloff',this)">Point Roll-Off</button>
+    <button type="button" class="tab" onclick="switchTab('inactive',this)">Inactive Employees</button>
     <button type="button" class="tab" id="tab-users-btn" onclick="switchTab('users',this)" style="display:none">Users</button>
   </div>
 
@@ -347,7 +348,10 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
       <div class="card">
         <div class="card-header">
           <h2>Employee List</h2>
-          <button class="btn btn-primary" id="btn-add-emp" onclick="openAddEmployee()" style="display:none">+ Add Employee</button>
+          <span>
+            <button class="btn btn-ghost" id="btn-import" onclick="importCevaAssociates()" style="display:none">Import CEVA Associates</button>
+            <button class="btn btn-primary" id="btn-add-emp" onclick="openAddEmployee()" style="display:none">+ Add Employee</button>
+          </span>
         </div>
         <div class="emp-search-row">
           <input type="text" id="emp-search" placeholder="Search by name or ID…" oninput="renderEmployeeList()">
@@ -446,6 +450,18 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
       </div>
     </div>
 
+    <!-- INACTIVE EMPLOYEES TAB -->
+    <div class="panel" id="tab-inactive">
+      <div class="card">
+        <div class="card-header"><h2>Inactive Employees</h2></div>
+        <p class="section-note">Inactive employees keep all of their incidents and discipline history. Marked one by mistake? Click Reactivate and they move back to the Employees tab.</p>
+        <div class="emp-search-row">
+          <input type="text" id="inactive-search" placeholder="Search by name or ID…" oninput="renderInactiveList()">
+        </div>
+        <div id="inactive-list-container"><div class="loading">Loading…</div></div>
+      </div>
+    </div>
+
     <!-- USERS TAB (admin only) -->
     <div class="panel" id="tab-users">
       <div class="card" id="requests-card">
@@ -487,6 +503,11 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
     </select>
     <label>Department</label><input type="text" id="emp-dept" placeholder="e.g. Outbound, Inbound">
     <label>Hire Date</label><input type="date" id="emp-hire">
+    <label>Status</label>
+    <select id="emp-status">
+      <option value="active">Active</option>
+      <option value="inactive">Inactive</option>
+    </select>
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeEmpModal()">Cancel</button>
       <button class="btn btn-primary" onclick="saveEmployee()">Save</button>
@@ -787,6 +808,7 @@ function applyRoleUI(){
   const canEdit = userRole === 'edit' || userRole === 'admin';
   $('btn-add-emp').style.display    = canEdit ? 'inline-block' : 'none';
   $('btn-edit-emp').style.display   = canEdit ? 'inline-block' : 'none';
+  $('btn-import').style.display     = userRole === 'admin' ? 'inline-block' : 'none';
   $('incident-form-wrap').style.display = canEdit ? 'grid' : 'none';
 }
 
@@ -806,10 +828,11 @@ function startListening(){
       empList.push({ docId: empDoc.id, ...data, incidents });
     }
     // Sort by name
-    empList.sort((a,b) => (a.name||'').localeCompare(b.name||''));
+    empList.sort((a,b) => (a.name||'').localeCompare(b.name||'', undefined, {sensitivity:'base'}));
     employees = empList;
     updateStats();
     renderEmployeeList();
+    renderInactiveList();
     if(openEmpId) renderDetail(openEmpId);
   });
 }
@@ -817,10 +840,12 @@ function startListening(){
 // ══════════════════════════════════════════════════
 // STATS
 // ══════════════════════════════════════════════════
+function isInactive(e){ return e.status === 'inactive'; }
+function activeEmps(){ return employees.filter(e => !isInactive(e)); }
 function updateStats(){
-  const total   = employees.length;
+  const total   = activeEmps().length;
   let verbal=0, written=0, term=0;
-  employees.forEach(emp => {
+  activeEmps().forEach(emp => {
     const pts = calcPoints(emp);
     if(pts >= 10) term++;
     else if(pts >= 7) written++;
@@ -837,12 +862,13 @@ function updateStats(){
 // ══════════════════════════════════════════════════
 window.renderEmployeeList = function(){
   const q   = ($('emp-search').value||'').toLowerCase();
+  const base = activeEmps();
   const list = q
-    ? employees.filter(e =>
+    ? base.filter(e =>
         (e.name||'').toLowerCase().includes(q) ||
         (e.empId||'').toLowerCase().includes(q)
       )
-    : employees;
+    : base;
 
   const container = $('emp-list-container');
   if(!list.length){
@@ -866,6 +892,60 @@ window.renderEmployeeList = function(){
   });
   html += '</tbody></table>';
   container.innerHTML = html;
+};
+
+window.renderInactiveList = function(){
+  const container = $('inactive-list-container');
+  if(!container) return;
+  const q = (($('inactive-search')||{}).value||'').toLowerCase();
+  const canEdit = userRole === 'edit' || userRole === 'admin';
+  const list = employees.filter(isInactive).filter(e => !q ||
+    (e.name||'').toLowerCase().includes(q) || (e.empId||'').toLowerCase().includes(q));
+  if(!list.length){
+    container.innerHTML = '<div class="empty-state">No inactive employees.</div>';
+    return;
+  }
+  let html = `<table class="emp-table">
+    <thead><tr><th>Name</th><th>ID</th><th>Dept</th><th>Hire Date</th><th>Inactive Since</th><th>Points</th><th></th></tr></thead><tbody>`;
+  list.forEach(emp => {
+    html += `<tr style="cursor:pointer" onclick="switchToEmployee('${emp.docId}')">
+      <td><b>${esc(emp.name)}</b></td>
+      <td>${esc(emp.empId||'—')}</td>
+      <td>${esc(emp.dept||'—')}</td>
+      <td>${fmtDate(emp.hireDate)}</td>
+      <td>${emp.inactiveDate ? fmtDate(emp.inactiveDate) : '—'}</td>
+      <td><b>${fmtPts(calcPoints(emp))}</b></td>
+      <td>${canEdit ? `<button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();reactivateEmployee('${emp.docId}')">Reactivate</button>` : ''}</td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  container.innerHTML = html;
+};
+
+window.reactivateEmployee = async function(docId){
+  if(userRole !== 'edit' && userRole !== 'admin'){ toast('Read-only access.'); return; }
+  try {
+    await updateDoc(doc(fs, 'employees', docId), { status:'active', inactiveDate:'' });
+    toast('Employee reactivated and moved back to Employees.');
+  } catch(e){ toast('Error: ' + e.message); }
+};
+
+const CEVA_IMPORT = [{"name":"Aaliyah Clay","empId":"1499968","title":"Lead","shift":"1st Shift","dept":"LTC Lead","hireDate":"2025-02-26","status":"active"},{"name":"Abbagail Edwards","empId":"1500833","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Dispatch","hireDate":"2025-07-15","status":"active"},{"name":"Adoniyah Edwards","empId":"50347550","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Support Pack","hireDate":"","status":"active"},{"name":"Alexandra Dixon","empId":"20011353","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IC Inventory Control FLO","hireDate":"","status":"active"},{"name":"Antonio Bynum","empId":"50336512","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Palletize","hireDate":"","status":"active"},{"name":"Antonio Palmer","empId":"50347471","title":"Material Handler/Operator I","shift":"1st Shift","dept":"SP OB Loading FLO","hireDate":"","status":"active"},{"name":"Ariel Johnson","empId":"1499973","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Palletize","hireDate":"2025-01-28","status":"active"},{"name":"Arthur Harris Jr","empId":"93005901","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Truck","hireDate":"","status":"active"},{"name":"Ballary Spear","empId":"16409530","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Support Boxes","hireDate":"","status":"active"},{"name":"Brandon Medlin","empId":"1499577","title":"Lead","shift":"1st Shift","dept":"OB Lead","hireDate":"2025-03-03","status":"active"},{"name":"Brianna Finley","empId":"50347463","title":"Material Handler/Operator I","shift":"1st Shift","dept":"FC Verification 2","hireDate":"","status":"active"},{"name":"Camara Lewis Washington","empId":"93009071","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Pick","hireDate":"","status":"active"},{"name":"DaCorian Moore","empId":"5000026220","title":"Other","shift":"1st Shift","dept":"Maintenance/Sanitation","hireDate":"2024-07-22","status":"active"},{"name":"Daniel Arreguin Garcia","empId":"50343747","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IB Unload FLO","hireDate":"","status":"active"},{"name":"Daniel Hollyday","empId":"93004906","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IB Clerk","hireDate":"","status":"active"},{"name":"David Turner","empId":"93007944","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Pick","hireDate":"","status":"active"},{"name":"Deandre Turner","empId":"50343852","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IB Putaway FLO","hireDate":"","status":"active"},{"name":"Diallo Mason","empId":"5000038040","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Pick","hireDate":"2025-09-24","status":"active"},{"name":"Estela Facio","empId":"50343763","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Support Boxes POD","hireDate":"","status":"active"},{"name":"Estrick Bowers","empId":"50343739","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Truck","hireDate":"","status":"active"},{"name":"Isiah Johnson","empId":"50343748","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Palletize","hireDate":"","status":"active"},{"name":"Jadon Dixon","empId":"50343383","title":"Lead","shift":"1st Shift","dept":"LTC Lead","hireDate":"","status":"active"},{"name":"James Leake","empId":"93008879","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Truck","hireDate":"","status":"active"},{"name":"James Reid","empId":"50347652","title":"Other","shift":"1st Shift","dept":"Maintenance/Sanitation","hireDate":"","status":"active"},{"name":"Jason Buffington","empId":"50347650","title":"Material Handler/Operator I","shift":"1st Shift","dept":"FC Partial Pick FLO","hireDate":"","status":"active"},{"name":"Kaycee Soper","empId":"93015461","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Pick","hireDate":"","status":"active"},{"name":"Matthew Awtrey","empId":"00186635","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IB Unload FLO","hireDate":"","status":"active"},{"name":"Mehulkumar Patel","empId":"50336523","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Palletize","hireDate":"","status":"active"},{"name":"Michael Banks","empId":"93006466","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Replen FLO","hireDate":"","status":"active"},{"name":"Michelle Fedele","empId":"50347541","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Dispatch","hireDate":"","status":"active"},{"name":"Ophelia Hale","empId":"93009729","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Truck","hireDate":"","status":"active"},{"name":"Patrice Zachery","empId":"93009999","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IB Clerk","hireDate":"","status":"active"},{"name":"Ronald MOORE","empId":"50343733","title":"Other","shift":"1st Shift","dept":"Maintenance/Sanitation","hireDate":"","status":"active"},{"name":"Sadea Bridges","empId":"93015873","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Palletize","hireDate":"","status":"active"},{"name":"Salih Rahman","empId":"50347549","title":"Lead","shift":"1st Shift","dept":"OB Lead","hireDate":"","status":"active"},{"name":"Shedrick Kenner","empId":"93006515","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Truck","hireDate":"","status":"active"},{"name":"Sheila Nasworthy Sauls","empId":"50336491","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IB Receive","hireDate":"","status":"active"},{"name":"Stanley Character","empId":"93006379","title":"Material Handler/Operator I","shift":"1st Shift","dept":"FC Pick FLO","hireDate":"","status":"active"},{"name":"Stanley James","empId":"5000033242","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Support Boxes POD","hireDate":"2025-03-03","status":"active"},{"name":"Troy Coston Jr","empId":"93012456","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Truck","hireDate":"","status":"active"},{"name":"Vickie Osborne","empId":"93015874","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Panda/Hospital","hireDate":"","status":"active"},{"name":"Win'ter Fletcher","empId":"50336504","title":"Other","shift":"1st Shift","dept":"Wave Planner","hireDate":"","status":"active"},{"name":"Windell Hinkle","empId":"93015468","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Replen DZ FLO","hireDate":"","status":"active"},{"name":"Keasia Cameron","empId":"","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IB Receive","hireDate":"","status":"active"}];
+window.importCevaAssociates = async function(){
+  if(userRole !== 'admin'){ toast('Admins only.'); return; }
+  const norm = s => String(s||'').trim().toLowerCase();
+  const haveIds = new Set(employees.map(e => norm(e.empId)).filter(Boolean));
+  const haveNames = new Set(employees.map(e => norm(e.name)));
+  const todo = CEVA_IMPORT.filter(r => !haveNames.has(norm(r.name)) && !(r.empId && haveIds.has(norm(r.empId))));
+  if(!todo.length){ toast('All CEVA associates are already in the tracker.'); return; }
+  if(!confirm('Add ' + todo.length + ' CEVA associates (' + (CEVA_IMPORT.length - todo.length) + ' already in the tracker will be skipped)?')) return;
+  let n = 0;
+  try {
+    for(const r of todo){ await addDoc(collection(fs, 'employees'), { ...r, inactiveDate:'' }); n++; }
+    toast('Imported ' + n + ' CEVA associates.');
+  } catch(e){
+    toast('Stopped after ' + n + ' added: ' + e.message);
+  }
 };
 
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -906,6 +986,12 @@ window.renderDetail = function(docId){
   banner.textContent      = `⚠ ${level.label}`;
   if(level.level === 'ok'){
     banner.textContent = `✓ Good Standing — ${fmtPts(pts)} pts`;
+  }
+
+  if(isInactive(emp)){
+    banner.style.background = '#e2e8f0';
+    banner.style.color      = '#334155';
+    banner.textContent      = `INACTIVE${emp.inactiveDate ? ' since ' + fmtDate(emp.inactiveDate) : ''} — history kept. Use Edit Employee to set Status back to Active.`;
   }
 
   // Set default date to today
@@ -1024,6 +1110,7 @@ window.openAddEmployee = function(){
   $('emp-shift').value    = '1st Shift';
   $('emp-dept').value     = '';
   $('emp-hire').value     = '';
+  $('emp-status').value   = 'active';
   $('emp-modal').style.display = 'flex';
 };
 
@@ -1039,6 +1126,7 @@ window.openEditEmployee = function(){
   $('emp-shift').value    = emp.shift||'1st Shift';
   $('emp-dept').value     = emp.dept||'';
   $('emp-hire').value     = emp.hireDate||'';
+  $('emp-status').value   = emp.status === 'inactive' ? 'inactive' : 'active';
   $('emp-modal').style.display = 'flex';
 };
 
@@ -1054,15 +1142,21 @@ window.saveEmployee = async function(){
   const shift = $('emp-shift').value;
   const dept  = $('emp-dept').value.trim();
   const hire  = $('emp-hire').value;
+  const status = $('emp-status').value === 'inactive' ? 'inactive' : 'active';
 
   if(!name){ toast('Employee name is required.'); return; }
 
-  const data = { name, empId, title, shift, hireDate: hire, dept };
+  const prev = editingEmpDocId ? employees.find(e => e.docId === editingEmpDocId) : null;
+  const inactiveDate = status === 'inactive' ? ((prev && prev.inactiveDate) || todayStr()) : '';
+  const data = { name, empId, title, shift, hireDate: hire, dept, status, inactiveDate };
+  const movedToInactive = status === 'inactive' && !(prev && prev.status === 'inactive');
 
   try {
     if(editingEmpDocId){
-      await updateDoc(doc(fs, 'employees', editingEmpDocId), data);
-      toast('Employee updated.');
+      const savedId = editingEmpDocId;
+      await updateDoc(doc(fs, 'employees', savedId), data);
+      if(movedToInactive && openEmpId === savedId) closeDetail();
+      toast(movedToInactive ? 'Employee moved to Inactive Employees.' : 'Employee updated.');
     } else {
       await addDoc(collection(fs, 'employees'), data);
       toast('Employee added.');
@@ -1082,6 +1176,7 @@ window.switchTab = function(tab, el){
   $('tab-' + tab).classList.add('active');
   el.classList.add('active');
   if(tab === 'rolloff') renderRolloff();
+  if(tab === 'inactive') renderInactiveList();
   if(tab === 'users'){ renderRequests(); renderUsers(); }
 };
 
@@ -1100,7 +1195,7 @@ window.renderRolloff = function(){
   // Incidents expiring in next 30 days
   const expiring30 = [];
   const expiring90 = [];
-  employees.forEach(emp => {
+  activeEmps().forEach(emp => {
     (emp.incidents||[]).forEach(inc => {
       if(!inc.date) return;
       const incDate = new Date(inc.date+'T12:00:00');
@@ -1121,7 +1216,7 @@ window.renderRolloff = function(){
   expiring90.sort((a,b) => a.expDate - b.expDate);
 
   // High point employees
-  const highPt = employees
+  const highPt = activeEmps()
     .map(e => ({ ...e, pts: calcPoints(e) }))
     .filter(e => e.pts >= 4)
     .sort((a,b) => b.pts - a.pts);
