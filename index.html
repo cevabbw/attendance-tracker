@@ -101,8 +101,10 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
 .level-termination{background:#14215a;color:#fff;}
 
 /* ── DETAIL PANEL ── */
-.detail-panel{background:var(--card);border-radius:var(--radius);box-shadow:var(--shadow);
-  padding:24px;margin-bottom:20px;display:none;border:1px solid var(--border);}
+.detail-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;
+  justify-content:center;z-index:900;overflow-y:auto;padding:4vh 16px;}
+.detail-panel{background:var(--card);border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,.25);
+  padding:24px;width:960px;max-width:100%;display:block;border:1px solid var(--border);}
 .detail-header{display:flex;align-items:flex-start;justify-content:space-between;
   margin-bottom:20px;padding-bottom:16px;border-bottom:1px solid var(--border);}
 .detail-header h2{font-size:20px;font-weight:800;}
@@ -348,16 +350,14 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
       <div class="card">
         <div class="card-header">
           <h2>Employee List</h2>
-          <span>
-            <button class="btn btn-ghost" id="btn-import" onclick="importCevaAssociates()" style="display:none">Import CEVA Associates</button>
-            <button class="btn btn-primary" id="btn-add-emp" onclick="openAddEmployee()" style="display:none">+ Add Employee</button>
-          </span>
+          <button class="btn btn-primary" id="btn-add-emp" onclick="openAddEmployee()" style="display:none">+ Add Employee</button>
         </div>
         <div class="emp-search-row">
           <input type="text" id="emp-search" placeholder="Search by name or ID…" oninput="renderEmployeeList()">
         </div>
         <div id="emp-list-container"><div class="loading">Loading employees…</div></div>
       </div>
+      <div class="detail-overlay" id="detail-overlay" onclick="if(event.target===this)closeDetail()">
       <div class="detail-panel" id="detail-panel">
         <div class="detail-header">
           <div><h2 id="det-name"></h2><div class="meta" id="det-meta"></div></div>
@@ -435,6 +435,7 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
           <thead><tr><th>Date</th><th>Type</th><th>Points</th><th>Notes</th><th>Expires</th><th>Status</th><th></th></tr></thead>
           <tbody id="inc-tbody"></tbody>
         </table>
+      </div>
       </div>
     </div>
 
@@ -808,7 +809,6 @@ function applyRoleUI(){
   const canEdit = userRole === 'edit' || userRole === 'admin';
   $('btn-add-emp').style.display    = canEdit ? 'inline-block' : 'none';
   $('btn-edit-emp').style.display   = canEdit ? 'inline-block' : 'none';
-  $('btn-import').style.display     = userRole === 'admin' ? 'inline-block' : 'none';
   $('incident-form-wrap').style.display = canEdit ? 'grid' : 'none';
 }
 
@@ -930,24 +930,6 @@ window.reactivateEmployee = async function(docId){
   } catch(e){ toast('Error: ' + e.message); }
 };
 
-const CEVA_IMPORT = [{"name":"Aaliyah Clay","empId":"1499968","title":"Lead","shift":"1st Shift","dept":"LTC Lead","hireDate":"2025-02-26","status":"active"},{"name":"Abbagail Edwards","empId":"1500833","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Dispatch","hireDate":"2025-07-15","status":"active"},{"name":"Adoniyah Edwards","empId":"50347550","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Support Pack","hireDate":"","status":"active"},{"name":"Alexandra Dixon","empId":"20011353","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IC Inventory Control FLO","hireDate":"","status":"active"},{"name":"Antonio Bynum","empId":"50336512","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Palletize","hireDate":"","status":"active"},{"name":"Antonio Palmer","empId":"50347471","title":"Material Handler/Operator I","shift":"1st Shift","dept":"SP OB Loading FLO","hireDate":"","status":"active"},{"name":"Ariel Johnson","empId":"1499973","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Palletize","hireDate":"2025-01-28","status":"active"},{"name":"Arthur Harris Jr","empId":"93005901","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Truck","hireDate":"","status":"active"},{"name":"Ballary Spear","empId":"16409530","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Support Boxes","hireDate":"","status":"active"},{"name":"Brandon Medlin","empId":"1499577","title":"Lead","shift":"1st Shift","dept":"OB Lead","hireDate":"2025-03-03","status":"active"},{"name":"Brianna Finley","empId":"50347463","title":"Material Handler/Operator I","shift":"1st Shift","dept":"FC Verification 2","hireDate":"","status":"active"},{"name":"Camara Lewis Washington","empId":"93009071","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Pick","hireDate":"","status":"active"},{"name":"DaCorian Moore","empId":"5000026220","title":"Other","shift":"1st Shift","dept":"Maintenance/Sanitation","hireDate":"2024-07-22","status":"active"},{"name":"Daniel Arreguin Garcia","empId":"50343747","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IB Unload FLO","hireDate":"","status":"active"},{"name":"Daniel Hollyday","empId":"93004906","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IB Clerk","hireDate":"","status":"active"},{"name":"David Turner","empId":"93007944","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Pick","hireDate":"","status":"active"},{"name":"Deandre Turner","empId":"50343852","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IB Putaway FLO","hireDate":"","status":"active"},{"name":"Diallo Mason","empId":"5000038040","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Pick","hireDate":"2025-09-24","status":"active"},{"name":"Estela Facio","empId":"50343763","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Support Boxes POD","hireDate":"","status":"active"},{"name":"Estrick Bowers","empId":"50343739","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Truck","hireDate":"","status":"active"},{"name":"Isiah Johnson","empId":"50343748","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Palletize","hireDate":"","status":"active"},{"name":"Jadon Dixon","empId":"50343383","title":"Lead","shift":"1st Shift","dept":"LTC Lead","hireDate":"","status":"active"},{"name":"James Leake","empId":"93008879","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Truck","hireDate":"","status":"active"},{"name":"James Reid","empId":"50347652","title":"Other","shift":"1st Shift","dept":"Maintenance/Sanitation","hireDate":"","status":"active"},{"name":"Jason Buffington","empId":"50347650","title":"Material Handler/Operator I","shift":"1st Shift","dept":"FC Partial Pick FLO","hireDate":"","status":"active"},{"name":"Kaycee Soper","empId":"93015461","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Pick","hireDate":"","status":"active"},{"name":"Matthew Awtrey","empId":"00186635","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IB Unload FLO","hireDate":"","status":"active"},{"name":"Mehulkumar Patel","empId":"50336523","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Palletize","hireDate":"","status":"active"},{"name":"Michael Banks","empId":"93006466","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Replen FLO","hireDate":"","status":"active"},{"name":"Michelle Fedele","empId":"50347541","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Dispatch","hireDate":"","status":"active"},{"name":"Ophelia Hale","empId":"93009729","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Truck","hireDate":"","status":"active"},{"name":"Patrice Zachery","empId":"93009999","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IB Clerk","hireDate":"","status":"active"},{"name":"Ronald MOORE","empId":"50343733","title":"Other","shift":"1st Shift","dept":"Maintenance/Sanitation","hireDate":"","status":"active"},{"name":"Sadea Bridges","empId":"93015873","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Palletize","hireDate":"","status":"active"},{"name":"Salih Rahman","empId":"50347549","title":"Lead","shift":"1st Shift","dept":"OB Lead","hireDate":"","status":"active"},{"name":"Shedrick Kenner","empId":"93006515","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Truck","hireDate":"","status":"active"},{"name":"Sheila Nasworthy Sauls","empId":"50336491","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IB Receive","hireDate":"","status":"active"},{"name":"Stanley Character","empId":"93006379","title":"Material Handler/Operator I","shift":"1st Shift","dept":"FC Pick FLO","hireDate":"","status":"active"},{"name":"Stanley James","empId":"5000033242","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Support Boxes POD","hireDate":"2025-03-03","status":"active"},{"name":"Troy Coston Jr","empId":"93012456","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Truck","hireDate":"","status":"active"},{"name":"Vickie Osborne","empId":"93015874","title":"Material Handler/Operator I","shift":"1st Shift","dept":"OB Panda/Hospital","hireDate":"","status":"active"},{"name":"Win'ter Fletcher","empId":"50336504","title":"Other","shift":"1st Shift","dept":"Wave Planner","hireDate":"","status":"active"},{"name":"Windell Hinkle","empId":"93015468","title":"Material Handler/Operator I","shift":"1st Shift","dept":"LTC Replen DZ FLO","hireDate":"","status":"active"},{"name":"Keasia Cameron","empId":"","title":"Material Handler/Operator I","shift":"1st Shift","dept":"IB Receive","hireDate":"","status":"active"}];
-window.importCevaAssociates = async function(){
-  if(userRole !== 'admin'){ toast('Admins only.'); return; }
-  const norm = s => String(s||'').trim().toLowerCase();
-  const haveIds = new Set(employees.map(e => norm(e.empId)).filter(Boolean));
-  const haveNames = new Set(employees.map(e => norm(e.name)));
-  const todo = CEVA_IMPORT.filter(r => !haveNames.has(norm(r.name)) && !(r.empId && haveIds.has(norm(r.empId))));
-  if(!todo.length){ toast('All CEVA associates are already in the tracker.'); return; }
-  if(!confirm('Add ' + todo.length + ' CEVA associates (' + (CEVA_IMPORT.length - todo.length) + ' already in the tracker will be skipped)?')) return;
-  let n = 0;
-  try {
-    for(const r of todo){ await addDoc(collection(fs, 'employees'), { ...r, inactiveDate:'' }); n++; }
-    toast('Imported ' + n + ' CEVA associates.');
-  } catch(e){
-    toast('Stopped after ' + n + ' added: ' + e.message);
-  }
-};
-
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
 // ══════════════════════════════════════════════════
@@ -955,15 +937,18 @@ function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')
 // ══════════════════════════════════════════════════
 window.openDetail = function(docId){
   openEmpId = docId;
-  $('detail-panel').style.display = 'block';
+  $('detail-overlay').style.display = 'flex';
+  $('detail-overlay').scrollTop = 0;
   renderDetail(docId);
-  $('detail-panel').scrollIntoView({ behavior:'smooth', block:'nearest' });
 };
 
 window.closeDetail = function(){
   openEmpId = null;
-  $('detail-panel').style.display = 'none';
+  $('detail-overlay').style.display = 'none';
 };
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape' && openEmpId && $('emp-modal').style.display !== 'flex') closeDetail();
+});
 
 window.renderDetail = function(docId){
   const emp = employees.find(e => e.docId === docId);
@@ -1258,11 +1243,6 @@ window.renderRolloff = function(){
 };
 
 window.switchToEmployee = function(docId){
-  // Switch to employees tab and open detail
-  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
-  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
-  $('tab-employees').classList.add('active');
-  document.querySelector('.tab:first-child').classList.add('active');
   openDetail(docId);
 };
 
