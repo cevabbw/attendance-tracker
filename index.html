@@ -364,7 +364,7 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
       <div class="card">
         <div class="card-header">
           <h2>Point Roll-Off Dashboard</h2>
-          <button class="btn btn-ghost" onclick="renderRolloff()">↻ Refresh</button>
+          <button class="btn btn-ghost" onclick="refreshData()">↻ Refresh</button>
         </div>
         <p class="section-note">Points reach 12 months after each incident date and stay on the employee until you click Apply Roll Off. Perfect month = -1 pt credit.</p>
         <div id="rolloff-content"><div class="loading">Loading…</div></div>
@@ -547,7 +547,7 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
 // ══════════════════════════════════════════════════
 // FIREBASE IMPORTS
 // ══════════════════════════════════════════════════
-import { initializeApp }           from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
+import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword,
          createUserWithEmailAndPassword, sendPasswordResetEmail,
          signOut }                  from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
@@ -830,7 +830,19 @@ function applyRoleUI(){
 // ══════════════════════════════════════════════════
 function startListening(){
   const empCol = collection(fs, 'employees');
-  unsubEmployees = onSnapshot(empCol, async snapshot => {
+  unsubEmployees = onSnapshot(empCol, snapshot => loadFromSnapshot(snapshot));
+}
+
+window.refreshData = async function(){
+  try {
+    await loadFromSnapshot(await getDocs(collection(fs, 'employees')));
+    if($('tab-rolloff').classList.contains('active')) renderRolloff();
+    toast('Refreshed.');
+  } catch(e){ toast('Refresh failed: ' + e.message); }
+};
+
+async function loadFromSnapshot(snapshot){
+  {
     // Load every employee's incidents at the same time (was one at a time, which was slow)
     const empList = await Promise.all(snapshot.docs.map(async empDoc => {
       const data = empDoc.data();
@@ -847,7 +859,7 @@ function startListening(){
     renderEmployeeList();
     renderInactiveList();
     if(openEmpId) renderDetail(openEmpId);
-  });
+  }
 }
 
 // ══════════════════════════════════════════════════
@@ -1003,27 +1015,39 @@ window.renderDetail = function(docId){
   renderIncidentTable(emp);
 };
 
+function daysUntilRollOff(inc){
+  const d = new Date(inc.date+'T12:00:00'); d.setFullYear(d.getFullYear()+1);
+  return Math.ceil((d - new Date()) / 86400000);
+}
+
 function renderDetailRolloff(emp){
   const box = $('det-rolloff');
   if(!box) return;
   const canEdit = userRole === 'edit' || userRole === 'admin';
-  const due = (emp.incidents||[]).filter(isDue).sort((a,b) => (a.date||'').localeCompare(b.date||''));
-  if(!due.length){
+  const list = (emp.incidents||[])
+    .filter(i => !isRolledOff(i) && i.date && incValue(i) > 0 && (isDue(i) || daysUntilRollOff(i) <= 90))
+    .sort((a,b) => (a.date||'').localeCompare(b.date||''));
+  if(!list.length){
     box.innerHTML = '';
     return;
   }
+  const dueCount = list.filter(isDue).length;
   box.innerHTML = `<div style="border:1px solid var(--warn);background:#fffbeb;border-radius:8px;padding:12px 16px;margin-bottom:20px">
-    <div style="font-weight:800;font-size:14px;margin-bottom:8px">Points Due to Roll Off (${due.length})</div>
+    <div style="font-weight:800;font-size:14px;margin-bottom:2px">Points Rolling Off (${list.length})</div>
+    <div style="font-size:12px;color:var(--text2);margin-bottom:8px">${dueCount} reached 12 months. The rest reach 12 months within 90 days.</div>
     <table class="rolloff-table" style="width:100%">
-      <thead><tr><th>Incident Date</th><th>Type</th><th>Points</th><th>Notes</th><th>12 Months On</th><th></th></tr></thead>
-      <tbody>${due.map(i => `<tr>
+      <thead><tr><th>Incident Date</th><th>Type</th><th>Points</th><th>Notes</th><th>Rolls Off</th><th></th></tr></thead>
+      <tbody>${list.map(i => {
+        const due = isDue(i);
+        const days = daysUntilRollOff(i);
+        return `<tr>
         <td>${fmtDate(i.date)}</td>
         <td>${esc(i.type)}</td>
         <td><b>+${fmtPts(incValue(i))}</b></td>
         <td>${esc(i.notes||'')}</td>
-        <td>${expiryDate(i)}</td>
+        <td>${due ? '<b style="color:var(--warn)">Due now</b>' : `${expiryDate(i)} <span style="color:var(--text2);font-size:11px">(${days} day${days===1?'':'s'})</span>`}</td>
         <td>${canEdit ? `<button class="btn btn-primary btn-sm" onclick="applyRollOff('${emp.docId}','${i.docId}')">Apply Roll Off</button>` : ''}</td>
-      </tr>`).join('')}</tbody>
+      </tr>`; }).join('')}</tbody>
     </table>
   </div>`;
 }
@@ -1046,7 +1070,13 @@ async function setRollOff(empDocId, incDocId, on){
     }
   } catch(e){ toast('Error: ' + e.message); }
 }
-window.applyRollOff = (empDocId, incDocId) => setRollOff(empDocId, incDocId, true);
+window.applyRollOff = (empDocId, incDocId) => {
+  const emp = employees.find(e => e.docId === empDocId);
+  const inc = emp && (emp.incidents||[]).find(i => i.docId === incDocId);
+  if(inc && !pastTwelveMonths(inc) &&
+     !confirm(`This point reaches 12 months on ${expiryDate(inc)}. Roll it off now anyway?`)) return;
+  setRollOff(empDocId, incDocId, true);
+};
 window.undoRollOff  = (empDocId, incDocId) => {
   if(confirm('Undo this roll-off? The points will count again.')) setRollOff(empDocId, incDocId, false);
 };
@@ -1409,7 +1439,7 @@ async function renderUsers(){
     });
     usersDiv.innerHTML = html || '<div class="empty-state">No users.</div>';
   } catch(e){
-    usersDiv.innerHTML='<div class="empty-state">Error loading users.</div>';
+    usersDiv.innerHTML='<div class="empty-state">Error loading users: ' + esc(e.message||String(e)) + '</div>';
   }
 }
 
@@ -1449,24 +1479,29 @@ window.saveNewUser = async function(){
   const pass  = $('au-pass').value;
   const role  = $('au-role').value;
   const errEl = $('au-err');
+  errEl.style.color='var(--bad)';
   errEl.textContent='';
   if(!email||!name||!pass){ errEl.textContent='All fields required.'; return; }
   if(pass.length<6){ errEl.textContent='Password must be 6+ characters.'; return; }
+  // Create the login on a second, temporary connection so the admin stays signed in
+  const secApp = initializeApp(firebaseConfig, 'add-user-' + Date.now());
   try {
-    // Create a secondary auth just to register (can't create without signing in as that user)
-    // We write directly to Realtime DB; user will sign in themselves
-    // Best approach: write to /requests and auto-approve
-    const tempUid = 'admin-created-' + Date.now();
-    await set(ref(db, `users/${tempUid}`), { name, email, role, addedAt: Date.now(), adminAdded: true });
-    // Note to admin
-    errEl.style.color='var(--good)';
-    errEl.textContent = 'Note: Share credentials with the user. They must sign up with this email and you will then approve them above, OR ask them to use "Request an account" with this email.';
-    toast('User record created. Have them sign up with this email.');
-    setTimeout(()=>{ $('add-user-modal').style.display='none'; }, 4000);
+    const secAuth = getAuth(secApp);
+    const cred = await createUserWithEmailAndPassword(secAuth, email, pass);
+    const uid = cred.user.uid;
+    await set(ref(db, `access/${uid}`), role);
+    await set(ref(db, `users/${uid}`), { name, email, uid, role, addedAt: Date.now(), adminAdded: true });
+    await signOut(secAuth);
+    toast(`${name} added as ${role}. They can sign in now with that email and password.`);
+    $('add-user-modal').style.display='none';
+    $('au-email').value=''; $('au-name').value=''; $('au-pass').value='';
     renderUsers();
   } catch(e){
-    errEl.style.color='var(--bad)';
-    errEl.textContent='Error: '+e.message;
+    errEl.textContent = e.code === 'auth/email-already-in-use'
+      ? 'That email already has an account. Ask them to sign in, or approve their request above.'
+      : 'Error: ' + (e.message||e);
+  } finally {
+    try { await deleteApp(secApp); } catch(_){}
   }
 };
 
