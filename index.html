@@ -60,6 +60,10 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
 .stat-card{background:var(--card);border-radius:var(--radius);padding:18px 20px;
   box-shadow:var(--shadow);border-left:4px solid var(--blue);position:relative;overflow:hidden;}
 .stat-card.yellow{border-left-color:var(--warn);}
+.stat-card.clickable{cursor:pointer;transition:box-shadow .15s,transform .15s}
+.stat-card.clickable:hover{box-shadow:0 4px 14px rgba(15,36,71,.15)}
+.stat-card.selected{outline:2px solid var(--blue);outline-offset:-2px;box-shadow:0 4px 14px rgba(15,36,71,.18)}
+.filter-note{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 12px;margin:0 0 10px;background:#eef3ff;border:1px solid #cdd9f5;border-radius:8px;font-size:13px}
 .stat-card.red{border-left-color:var(--bad);}
 .stat-card.green{border-left-color:var(--good);}
 .stat-card .num{font-size:36px;font-weight:900;font-variant-numeric:tabular-nums;}
@@ -342,10 +346,10 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
     <!-- EMPLOYEES TAB -->
     <div class="panel active" id="tab-employees">
       <div class="stats-row">
-        <div class="stat-card"><div class="num" id="stat-total">—</div><div class="lbl">Total Employees</div></div>
-        <div class="stat-card yellow"><div class="num" id="stat-verbal">—</div><div class="lbl">Verbal Counseling (4+)</div></div>
-        <div class="stat-card red"><div class="num" id="stat-written">—</div><div class="lbl">Written Warning (7+)</div></div>
-        <div class="stat-card red"><div class="num" id="stat-term">—</div><div class="lbl">At/Near Termination (10+)</div></div>
+        <div class="stat-card clickable" id="card-all" onclick="setStatFilter('all')" title="Show all employees"><div class="num" id="stat-total">—</div><div class="lbl">Total Employees</div></div>
+        <div class="stat-card yellow clickable" id="card-verbal" onclick="setStatFilter('verbal')" title="Show employees at Verbal Counseling"><div class="num" id="stat-verbal">—</div><div class="lbl">Verbal Counseling (4+)</div></div>
+        <div class="stat-card red clickable" id="card-written" onclick="setStatFilter('written')" title="Show employees at Written Warning"><div class="num" id="stat-written">—</div><div class="lbl">Written Warning (7+)</div></div>
+        <div class="stat-card red clickable" id="card-term" onclick="setStatFilter('term')" title="Show employees at or near termination"><div class="num" id="stat-term">—</div><div class="lbl">At/Near Termination (10+)</div></div>
       </div>
       <div class="card">
         <div class="card-header">
@@ -899,9 +903,23 @@ function updateStats(){
 // ══════════════════════════════════════════════════
 // EMPLOYEE LIST
 // ══════════════════════════════════════════════════
+let statFilter = 'all';
+const STAT_BANDS = {
+  verbal:  { label:'Verbal Counseling (4 to 6.5 pts)',     test: p => p >= 4 && p < 7 },
+  written: { label:'Written Warning (7 to 9.5 pts)',       test: p => p >= 7 && p < 10 },
+  term:    { label:'At/Near Termination (10+ pts)',        test: p => p >= 10 }
+};
+window.setStatFilter = function(key){
+  statFilter = (key === 'all' || statFilter === key) ? 'all' : key;   // clicking the same card again clears it
+  ['all','verbal','written','term'].forEach(k => { const c = $('card-' + k); if(c) c.classList.toggle('selected', statFilter !== 'all' && k === statFilter); });
+  renderEmployeeList();
+  const el = $('emp-search'); if(el) el.scrollIntoView({ behavior:'smooth', block:'center' });
+};
 window.renderEmployeeList = function(){
   const q   = ($('emp-search').value||'').toLowerCase();
-  const base = activeEmps();
+  const band = STAT_BANDS[statFilter];
+  let base = activeEmps();
+  if(band) base = base.filter(e => band.test(calcPoints(e))).sort((a,b) => calcPoints(b) - calcPoints(a));
   const list = q
     ? base.filter(e =>
         (e.name||'').toLowerCase().includes(q) ||
@@ -910,12 +928,13 @@ window.renderEmployeeList = function(){
     : base;
 
   const container = $('emp-list-container');
+  const note = band ? `<div class="filter-note"><span>Showing <b>${band.label}</b>: ${list.length} employee${list.length===1?'':'s'}, highest points first</span><button class="btn btn-ghost btn-sm" onclick="setStatFilter('all')">Show all</button></div>` : '';
   if(!list.length){
-    container.innerHTML = '<div class="empty-state">No employees found.</div>';
+    container.innerHTML = note + '<div class="empty-state">No employees found.</div>';
     return;
   }
 
-  let html = `<table class="emp-table">
+  let html = note + `<table class="emp-table">
     <thead><tr><th>Name</th><th>ID</th><th>Dept</th><th>Hire Date</th><th>Points</th><th>Status</th></tr></thead><tbody>`;
   list.forEach(emp => {
     const pts   = calcPoints(emp);
