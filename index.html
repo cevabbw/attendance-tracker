@@ -650,7 +650,48 @@ function isDue(inc){ return !isRolledOff(inc) && pastTwelveMonths(inc) && incVal
 // "Expired" = no longer counts toward the total: rolled off, or an old credit / zero-point entry
 function isExpired(inc){
   if(isRolledOff(inc)) return true;
-  return pastTwelveMonths(inc) && incValue(inc) <= 0;
+  // Zero-point entries expire after 12 months. Perfect Month credits never expire by date.
+  return pastTwelveMonths(inc) && incValue(inc) === 0;
+}
+// A Perfect Month (negative entry) takes its points off older point entries when it is applied.
+// c.applied = [{i: pointDocId, a: amountTaken}] is saved on the Perfect Month entry.
+function appliedOn(emp, docId){
+  let t = 0;
+  (emp.incidents||[]).forEach(c => (c.applied||[]).forEach(x => { if(x.i === docId) t += x.a; }));
+  return t;
+}
+function effPts(inc, emp){
+  const v = incValue(inc);
+  if(v > 0) return Math.max(0, v - appliedOn(emp, inc.docId));
+  if(v < 0) return Math.min(0, v + (inc.applied||[]).reduce((s,x) => s + x.a, 0));
+  return 0;
+}
+function creditFullyApplied(inc, emp){ return incValue(inc) < 0 && Math.abs(effPts(inc, emp)) < 0.001 && (inc.applied||[]).length > 0; }
+function planCredits(emp){
+  const incs = emp.incidents || [];
+  const cap = {};
+  incs.forEach(p => { if(!isRolledOff(p) && incValue(p) > 0) cap[p.docId] = effPts(p, emp); });
+  const credits = incs.filter(c => !isRolledOff(c) && incValue(c) < 0 && !Array.isArray(c.applied))
+                      .sort((a,b) => (a.date||'').localeCompare(b.date||''));
+  return credits.map(c => {
+    let need = -incValue(c); const applied = [];
+    incs.filter(p => cap[p.docId] > 0 && (p.date||'') <= (c.date||'9999'))
+        .sort((a,b) => (a.date||'').localeCompare(b.date||''))
+        .forEach(p => {
+          if(need <= 0) return;
+          const take = Math.min(need, cap[p.docId]);
+          applied.push({ i:p.docId, a:take }); cap[p.docId] -= take; need -= take;
+        });
+    return { credit:c, applied };
+  });
+}
+async function saveCreditPlan(emp){
+  const plan = planCredits(emp);
+  for(const x of plan){
+    await updateDoc(doc(fs,'employees',emp.docId,'incidents',x.credit.docId), { applied:x.applied });
+    x.credit.applied = x.applied;
+  }
+  return plan.length;
 }
 
 function expiryDate(inc){
@@ -670,7 +711,7 @@ function calcPoints(emp){
   const co = cutoff();
   const total = emp.incidents.reduce((sum, inc)=>{
     if(isExpired(inc)) return sum;
-    return sum + incValue(inc);
+    return sum + effPts(inc, emp);
   }, 0);
   // Perfect Month credits cap at -4; expired credits just disappear silently (no penalty)
   return Math.max(total, -4);
@@ -979,8 +1020,9 @@ window.importPoints2026 = async function(){
     const stale = [];
     employees.forEach(e => (e.incidents||[]).forEach(i => { if(i.importKey && String(i.notes||'').includes(': Annual Rollback')) stale.push({ emp:e.docId, inc:i.docId }); }));
     const newPeople = PTS_IMPORT.P.filter(p => p.new && !employees.some(e => nid(e.empId)===nid(p.id) || nn(e.name)===nn(p.name)));
-    if(!todo.length && !newPeople.length && !stale.length){ toast('Points history is already imported.'); return; }
-    if(!confirm('Import ' + todo.length + ' point entries, add ' + newPeople.length + ' new employee(s), and remove ' + stale.length + ' duplicate Annual Rollback line(s)? The original points stay, shown as rolled off.')) return;
+    const unplanned = employees.reduce((n,e) => n + planCredits(e).length, 0);
+    if(!todo.length && !newPeople.length && !stale.length && !unplanned){ toast('Points history is already imported.'); return; }
+    if(!confirm('Import ' + todo.length + ' point entries, add ' + newPeople.length + ' new employee(s), and remove ' + stale.length + ' duplicate Annual Rollback line(s)? Perfect Months will also be applied to points. Original points stay, shown as rolled off.')) return;
     btn.disabled = true;
     // 1) add the employees that are on the sheet but not in the tracker yet
     for(const p of newPeople){
@@ -1017,7 +1059,10 @@ window.importPoints2026 = async function(){
       toast('Importing… ' + done + ' of ' + todo.length);
     }
     await refreshData();
-    toast('Done: ' + done + ' entries imported, ' + newPeople.length + ' employees added, ' + idFixes + ' IDs updated, ' + stale.length + ' duplicate rollback lines removed' + (skipped ? ', ' + skipped + ' skipped' : '') + '.');
+    let applied = 0;
+    for(const e of employees) applied += await saveCreditPlan(e);
+    await refreshData();
+    toast('Done: ' + done + ' entries imported, ' + newPeople.length + ' employees added, ' + idFixes + ' IDs updated, ' + stale.length + ' duplicate rollback lines removed, ' + applied + ' Perfect Months applied' + (skipped ? ', ' + skipped + ' skipped' : '') + '.');
   } catch(e){
     toast('Import stopped: ' + e.message + ' (click again to continue; nothing is duplicated)');
   } finally { btn.disabled = false; }
@@ -1092,7 +1137,7 @@ function renderDetailRolloff(emp){
   if(!box) return;
   const canEdit = userRole === 'edit' || userRole === 'admin';
   const list = (emp.incidents||[])
-    .filter(i => !isRolledOff(i) && i.date && incValue(i) > 0 && (isDue(i) || daysUntilRollOff(i) <= 90))
+    .filter(i => !isRolledOff(i) && i.date && effPts(i, emp) > 0 && (isDue(i) || daysUntilRollOff(i) <= 90))
     .sort((a,b) => (a.date||'').localeCompare(b.date||''));
   if(!list.length){
     box.innerHTML = '';
@@ -1110,7 +1155,7 @@ function renderDetailRolloff(emp){
         return `<tr>
         <td>${fmtDate(i.date)}</td>
         <td>${esc(typeLabel(i.type))}</td>
-        <td><b>+${fmtPts(incValue(i))}</b></td>
+        <td><b>+${fmtPts(effPts(i, emp))}</b></td>
         <td>${esc(i.notes||'')}</td>
         <td>${due ? '<b style="color:var(--warn)">Due now</b>' : `${expiryDate(i)} <span style="color:var(--text2);font-size:11px">(${days} day${days===1?'':'s'})</span>`}</td>
         <td>${canEdit ? `<button class="btn btn-primary btn-sm" onclick="applyRollOff('${emp.docId}','${i.docId}')">Apply Roll Off</button>` : ''}</td>
@@ -1158,18 +1203,19 @@ function renderIncidentTable(emp){
   // Sort descending by date
   const sorted = [...emp.incidents].sort((a,b) => (b.date||'').localeCompare(a.date||''));
   tbody.innerHTML = sorted.map(inc => {
-    const expired = isExpired(inc);
+    const expired = isExpired(inc) || creditFullyApplied(inc, emp);
     const base    = POINT_VALUES[inc.type] ?? 0;
     const pts     = inc.ptsOverride !== undefined && inc.ptsOverride !== null && inc.ptsOverride !== ''
                     ? parseFloat(inc.ptsOverride) : base;
     const ptsClass = pts < 0 ? 'pts-neg' : pts > 0 ? 'pts-pos' : '';
-    const ptsStr   = pts === 0 ? '0' : (pts > 0 ? '+'+fmtPts(pts) : fmtPts(pts));
+    const eff      = effPts(inc, emp);
+    const ptsStr   = (pts === 0 ? '0' : (pts > 0 ? '+'+fmtPts(pts) : fmtPts(pts))) + (pts > 0 && eff !== pts ? ` <span style="color:var(--text2);font-size:11px">(now ${fmtPts(eff)})</span>` : '');
     return `<tr class="${expired?'expired':''}">
       <td>${fmtDate(inc.date)}</td>
       <td>${esc(typeLabel(inc.type))}</td>
       <td class="pts-cell ${ptsClass}">${ptsStr}</td>
       <td>${esc(inc.notes||'')}</td>
-      <td>${isRolledOff(inc) ? '(rolled off)' : isDue(inc) ? '<b style="color:var(--warn)">Due now</b>' : expired ? '(expired)' : expiryDate(inc)}</td>
+      <td>${isRolledOff(inc) ? '(rolled off)' : incValue(inc) < 0 ? (creditFullyApplied(inc, emp) ? '(applied)' : 'No date expiry') : isDue(inc) ? '<b style="color:var(--warn)">Due now</b>' : expired ? '(expired)' : expiryDate(inc)}</td>
       <td>${isRolledOff(inc)
           ? `<span style="color:var(--text3);font-size:11px">Rolled off${inc.rolledOffDate ? ' ' + fmtDate(inc.rolledOffDate) : ''}</span>${canEdit ? ` <a href="#" style="font-size:11px;color:var(--blue)" onclick="undoRollOff('${emp.docId}','${inc.docId}');return false">Undo</a>` : ''}`
           : isDue(inc) ? '<span style="color:var(--warn);font-size:11px;font-weight:700">Due to roll off</span>'
@@ -1214,6 +1260,7 @@ window.addIncident = async function(){
     if(empLocal){
       empLocal.incidents = empLocal.incidents || [];
       empLocal.incidents.push({ docId: newRef.id, ...incData });
+      if(newPts < 0){ try { await saveCreditPlan(empLocal); } catch(e){} }
       updateStats();
       renderEmployeeList();
       renderDetail(openEmpId);
@@ -1370,7 +1417,7 @@ window.renderRolloff = function(){
       if(isRolledOff(inc)) return;
       const incDate = new Date(inc.date+'T12:00:00');
       const expDate = new Date(incDate); expDate.setFullYear(expDate.getFullYear()+1);
-      const pts = incValue(inc);
+      const pts = effPts(inc, emp);
       // Only show positive-point incidents in roll-off — Perfect Month credits
       // and zero-point entries don't hurt the employee when they expire
       if(pts <= 0) return;
@@ -1671,23 +1718,20 @@ window.printWriteup = async function(){
   const activeIncs = (emp.incidents||[])
     .filter(i => {
       if(isExpired(i)) return false;
-      const p = i.ptsOverride!==undefined&&i.ptsOverride!==null&&i.ptsOverride!==''
-                ? parseFloat(i.ptsOverride) : (POINT_VALUES[i.type]??0);
+      const p = effPts(i, emp);
       return p > 0;
     })
     .sort((a,b) => (a.date||'').localeCompare(b.date||''));
 
   // Build incident date list for the write-up paragraph
   const incDateList = activeIncs.map(i => {
-    const p = i.ptsOverride!==undefined&&i.ptsOverride!==null&&i.ptsOverride!==''
-              ? parseFloat(i.ptsOverride) : (POINT_VALUES[i.type]??0);
+    const p = effPts(i, emp);
     return `${fmtDate(i.date)} (${typeLabel(i.type)}, ${p > 0 ? '+' : ''}${fmtPts(p)} pt${p !== 1 ? 's' : ''})`;
   }).join('; ');
 
   // Build incident table rows
   const incRows = activeIncs.map(i => {
-    const p = i.ptsOverride!==undefined&&i.ptsOverride!==null&&i.ptsOverride!==''
-              ? parseFloat(i.ptsOverride) : (POINT_VALUES[i.type]??0);
+    const p = effPts(i, emp);
     return `<tr>
       <td style="padding:5px 8px;border:1px solid #ccc">${fmtDate(i.date)}</td>
       <td style="padding:5px 8px;border:1px solid #ccc">${typeLabel(i.type)}</td>
