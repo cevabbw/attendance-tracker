@@ -408,6 +408,7 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
           <div><h2 id="det-name"></h2><div class="meta" id="det-meta"></div></div>
           <div class="detail-actions">
             <button class="btn btn-ghost" id="btn-edit-emp" onclick="openEditEmployee()" style="display:none">Edit Employee</button>
+            <button class="btn btn-ghost" onclick="printPointsRecord()">Print Points</button>
             <button class="btn btn-warn" onclick="printWriteup()">Print Write-Up</button>
             <button class="btn btn-ghost btn-sm" onclick="closeDetail()">✕ Close</button>
           </div>
@@ -1613,6 +1614,53 @@ window.saveDiscLine = async function(lvl){
 // ══════════════════════════════════════════════════
 // PRINT WRITE-UP
 // ══════════════════════════════════════════════════
+
+// Print every point entry for the open employee (active and rolled off)
+window.printPointsRecord = function(){
+  const emp = employees.find(e => e.docId === openEmpId);
+  if(!emp){ toast('No employee selected.'); return; }
+  const pts = calcPoints(emp), level = getLevel(pts);
+  const today = new Date().toLocaleDateString('en-US',{year:'numeric',month:'long',day:'numeric'});
+  const list = [...(emp.incidents||[])].sort((a,b) => (a.date||'').localeCompare(b.date||''));
+  const status = i => isRolledOff(i) ? 'Rolled off' + (i.rolledOffDate ? ' ' + fmtDate(i.rolledOffDate) : '')
+                    : i.type === 'CO_FMLA_PENDING' ? 'FMLA pending'
+                    : incValue(i) < 0 ? 'Credit'
+                    : isDue(i) ? 'Due to roll off'
+                    : isExpired(i) ? 'Expired' : 'Active';
+  const rows = list.map(i => {
+    const p = incValue(i);
+    const off = isRolledOff(i);
+    return `<tr${off ? ' class="off"' : ''}><td>${i.date ? fmtDate(i.date) : '—'}</td><td>${esc(typeLabel(i.type))}</td>
+      <td class="n">${p === 0 ? '0' : (p > 0 ? '+' + fmtPts(p) : fmtPts(p))}</td><td>${esc(i.notes||'')}</td><td>${status(i)}</td></tr>`;
+  }).join('') || '<tr><td colspan="5" style="text-align:center;color:#666">No incidents on record.</td></tr>';
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Attendance Points - ${esc(emp.name)}</title>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:28px;font-size:12px}
+    h1{font-size:18px;margin:0 0 2px} .sub{color:#555;margin-bottom:14px}
+    .info{display:flex;flex-wrap:wrap;gap:6px 28px;margin:10px 0 14px;padding:10px 12px;border:1px solid #ccc;border-radius:6px}
+    .info div{min-width:150px}.info b{display:block;font-size:10px;color:#666;text-transform:uppercase;letter-spacing:.04em}
+    .tot{font-size:15px;margin:0 0 12px}
+    table{width:100%;border-collapse:collapse}th,td{border:1px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top}
+    th{background:#eef1f6}td.n{text-align:right;white-space:nowrap}
+    tr.off td{color:#888;text-decoration:line-through}tr.off td:last-child{text-decoration:none}
+    .foot{margin-top:14px;color:#666;font-size:10px}
+    @media print{body{margin:14px}}
+  </style></head><body>
+  <h1>Attendance Points Record</h1><div class="sub">CEVA Logistics · Printed ${today}</div>
+  <div class="info">
+    <div><b>Employee</b>${esc(emp.name)}</div><div><b>Employee ID</b>${esc(emp.empId||'—')}</div>
+    <div><b>Title</b>${esc(emp.title||'—')}</div><div><b>Shift</b>${esc(emp.shift||'—')}</div>
+    <div><b>Department</b>${esc(emp.dept||'—')}</div><div><b>Hire Date</b>${emp.hireDate ? fmtDate(emp.hireDate) : '—'}</div>
+  </div>
+  <p class="tot"><b>Current points: ${fmtPts(pts)}</b> &nbsp;·&nbsp; ${esc(level.label)}</p>
+  <table><thead><tr><th>Incident Date</th><th>Type</th><th>Points</th><th>Notes</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table>
+  <div class="foot">Crossed-out lines have been rolled off and no longer count toward the total.</div>
+  <script>window.onload=()=>window.print()<\/script></body></html>`;
+  const w = window.open('','_blank');
+  if(!w){ toast('Your browser blocked the print window. Allow pop-ups for this site and try again.'); return; }
+  w.document.write(html); w.document.close();
+};
+
 window.printWriteup = async function(){
   const emp = employees.find(e => e.docId === openEmpId);
   if(!emp){ toast('No employee selected.'); return; }
