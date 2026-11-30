@@ -351,7 +351,6 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
         <div class="card-header">
           <h2>Employee List</h2>
           <button class="btn btn-primary" id="btn-add-emp" onclick="openAddEmployee()" style="display:none">+ Add Employee</button>
-          <button class="btn btn-ghost" id="btn-pts-undo" onclick="undoPointsImport()" style="display:none">Undo Import</button>
         </div>
         <div class="emp-search-row">
           <input type="text" id="emp-search" placeholder="Search by name or ID…" oninput="renderEmployeeList()">
@@ -365,7 +364,7 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
       <div class="card">
         <div class="card-header">
           <h2>Point Roll-Off Dashboard</h2>
-          <button class="btn btn-ghost" onclick="refreshData()">↻ Refresh</button>
+          <button class="btn btn-ghost" id="btn-refresh" onclick="refreshData()">↻ Refresh</button>
         </div>
         <p class="section-note">Points reach 12 months after each incident date and stay on the employee until you click Apply Roll Off. Perfect month = -1 pt credit.</p>
         <div id="rolloff-content"><div class="loading">Loading…</div></div>
@@ -454,6 +453,7 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
               <optgroup label="Incidents (adds points)">
                 <option value="CO (2-Pts)">CO — Call Out (2 pts)</option>
                 <option value="NCNS (6-Pts)">NCNS — No Call No Show (6 pts)</option>
+                <option value="CO_FMLA_PENDING">CO - Pending FMLA (2 pts until decided)</option>
                 <option value="EO (1-Pt)">Early Out (&gt;1 hr) — 1 pt</option>
                 <option value="EO (0.5-Pt)">Early Out (&lt;1 hr) — 0.5 pt</option>
                 <option value="TDY (1-Pt)">Tardy (&gt;1 hr) — 1 pt</option>
@@ -579,10 +579,10 @@ const fs   = getFirestore(app);
 // ══════════════════════════════════════════════════
 // CONSTANTS
 // ══════════════════════════════════════════════════
-const TYPE_LABELS = { 'EO (1-Pt)':'Early Out (>1 hr) - 1 pt', 'EO (0.5-Pt)':'Early Out (<1 hr) - 0.5 pt', 'TDY (1-Pt)':'Tardy (>1 hr) - 1 pt', 'TDY (0.5-Pt)':'Tardy (<1 hr) - 0.5 pt' };
+const TYPE_LABELS = { 'CO_FMLA_PENDING':'CO - Pending FMLA', 'EO (1-Pt)':'Early Out (>1 hr) - 1 pt', 'EO (0.5-Pt)':'Early Out (<1 hr) - 0.5 pt', 'TDY (1-Pt)':'Tardy (>1 hr) - 1 pt', 'TDY (0.5-Pt)':'Tardy (<1 hr) - 0.5 pt' };
 const typeLabel = t => TYPE_LABELS[t] || t;
 const POINT_VALUES = {
-  'CO (2-Pts)': 2, 'NCNS (6-Pts)': 6,
+  'CO (2-Pts)': 2, 'NCNS (6-Pts)': 6, 'CO_FMLA_PENDING': 2,
   'EO (1-Pt)': 1, 'EO (0.5-Pt)': 0.5,
   'TDY (1-Pt)': 1, 'TDY (0.5-Pt)': 0.5,
   'YES': 0, 'PTO': 0, 'ATO': 0, 'FMLA': 0, 'PLOA': 0,
@@ -654,7 +654,7 @@ function isExpired(inc){
   return pastTwelveMonths(inc) && incValue(inc) === 0;
 }
 // Points are a simple ledger: every entry keeps its own value, Perfect Months are -1 entries,
-// the total is their sum (never below -4). Points leave only when rolled off.
+// the total is their sum (never below -3). Points leave only when rolled off.
 function effPts(inc){ return incValue(inc); }
 function creditFullyApplied(){ return false; }
 
@@ -677,8 +677,8 @@ function calcPoints(emp){
     if(isExpired(inc)) return sum;
     return sum + incValue(inc);
   }, 0);
-  // Perfect Month credits cap at -4; expired credits just disappear silently (no penalty)
-  return Math.max(total, -4);
+  // Perfect Month credits cap at -3; expired credits just disappear silently (no penalty)
+  return Math.max(total, -3);
 }
 
 function getLevel(pts){
@@ -829,7 +829,6 @@ onAuthStateChanged(auth, async user => {
 function applyRoleUI(){
   const canEdit = userRole === 'edit' || userRole === 'admin';
   $('btn-add-emp').style.display    = canEdit ? 'inline-block' : 'none';
-  $('btn-pts-undo').style.display   = (userRole === 'admin') ? 'inline-block' : 'none';
   $('btn-edit-emp').style.display   = canEdit ? 'inline-block' : 'none';
   $('incident-form-wrap').style.display = canEdit ? 'grid' : 'none';
 }
@@ -843,11 +842,16 @@ function startListening(){
 }
 
 window.refreshData = async function(){
+  const btn = $('btn-refresh');
+  if(btn){ btn.disabled = true; btn.textContent = '↻ Refreshing…'; }
   try {
+    justRolled.clear();   // crossed-out "Undo" lines go away on refresh
     await loadFromSnapshot(await getDocs(collection(fs, 'employees')));
     if($('tab-rolloff').classList.contains('active')) renderRolloff();
-    toast('Refreshed.');
+    const t = new Date().toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit',second:'2-digit'});
+    toast('Refreshed at ' + t + ' · ' + employees.length + ' employees loaded.');
   } catch(e){ toast('Refresh failed: ' + e.message); }
+  finally { if(btn){ btn.disabled = false; btn.textContent = '↻ Refresh'; } }
 };
 
 async function loadFromSnapshot(snapshot){
@@ -1091,6 +1095,31 @@ async function setRollOff(empDocId, incDocId, on){
     }
   } catch(e){ toast('Error: ' + e.message); }
 }
+
+// FMLA decision on a "CO - Pending FMLA" line. Approved: points go to 0 and the record stays. Rejected: the points stand.
+window.fmlaDecision = async function(empDocId, incDocId, approved){
+  if(userRole !== 'edit' && userRole !== 'admin'){ toast('Read-only access.'); return; }
+  const emp = employees.find(e => e.docId === empDocId);
+  const inc = emp && (emp.incidents||[]).find(i => i.docId === incDocId);
+  if(!inc) return;
+  const was = incValue(inc);
+  if(!confirm(approved ? 'Mark FMLA as APPROVED? The ' + fmtPts(was) + ' points go to 0 and the record stays.'
+                       : 'Mark FMLA as REJECTED? The ' + fmtPts(was) + ' points stand as a regular call-out.')) return;
+  const tag = approved ? ' | FMLA approved ' + fmtDate(todayStr()) + ' (was ' + fmtPts(was) + ' pts)'
+                       : ' | FMLA rejected ' + fmtDate(todayStr()) + ' (points stand)';
+  const upd = approved
+    ? { type:'FMLA', ptsOverride:0, fmlaStatus:'approved', fmlaDecisionDate:todayStr(), notes:(inc.notes||'') + tag }
+    : { type:'CO (2-Pts)', ptsOverride:was, fmlaStatus:'rejected', fmlaDecisionDate:todayStr(), notes:(inc.notes||'') + tag };
+  try {
+    await updateDoc(doc(fs,'employees',empDocId,'incidents',incDocId), upd);
+    Object.assign(inc, upd);
+    updateStats(); renderEmployeeList(); renderInactiveList();
+    if(openEmpId === empDocId) renderDetail(empDocId);
+    if($('tab-rolloff').classList.contains('active')) renderRolloff();
+    toast(approved ? 'FMLA approved. Points are now 0; the record stays. Total: ' + fmtPts(calcPoints(emp)) + ' pts.'
+                   : 'FMLA rejected. Points stand. Total: ' + fmtPts(calcPoints(emp)) + ' pts.');
+  } catch(e){ toast('Error: ' + e.message); }
+};
 window.applyRollOff = (empDocId, incDocId) => {
   const emp = employees.find(e => e.docId === empDocId);
   const inc = emp && (emp.incidents||[]).find(i => i.docId === incDocId);
@@ -1126,6 +1155,7 @@ function renderIncidentTable(emp){
       <td>${isRolledOff(inc) ? '(rolled off)' : incValue(inc) < 0 ? 'Stays on record' : isDue(inc) ? '<b style="color:var(--warn)">Due now</b>' : expired ? '(expired)' : expiryDate(inc)}</td>
       <td>${isRolledOff(inc)
           ? `<span style="color:var(--text3);font-size:11px">Rolled off${inc.rolledOffDate ? ' ' + fmtDate(inc.rolledOffDate) : ''}</span>${canEdit ? ` <a href="#" style="font-size:11px;color:var(--blue)" onclick="undoRollOff('${emp.docId}','${inc.docId}');return false">Undo</a>` : ''}`
+          : inc.type === 'CO_FMLA_PENDING' ? `<span style="color:var(--warn);font-size:11px;font-weight:700">FMLA pending</span>${canEdit ? `<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap"><button class="btn btn-primary btn-sm" onclick="fmlaDecision('${emp.docId}','${inc.docId}',true)">FMLA Approved</button><button class="btn btn-danger btn-sm" onclick="fmlaDecision('${emp.docId}','${inc.docId}',false)">FMLA Rejected</button></div>` : ''}`
           : isDue(inc) ? '<span style="color:var(--warn);font-size:11px;font-weight:700">Due to roll off</span>'
           : expired ? '<span style="color:var(--text3);font-size:11px">Expired</span>'
           : '<span style="color:var(--good);font-size:11px">Active</span>'}</td>
@@ -1152,9 +1182,9 @@ window.addIncident = async function(){
   // Determine the point value this new incident would add
   const newPts = ptsRaw !== '' ? parseFloat(ptsRaw) : (POINT_VALUES[type] ?? 0);
 
-  // Block if it's a negative-point credit and the employee is already maxed at -4
-  if(newPts < 0 && calcPoints(emp) <= -4){
-    toast('Negative point max reached. This employee already has the maximum of -4 Perfect Month credits.');
+  // Block if it's a negative-point credit and the employee is already maxed at -3
+  if(newPts < 0 && calcPoints(emp) <= -3){
+    toast('Negative point max reached. This employee already has the maximum of -3 Perfect Month credits.');
     return;
   }
 
