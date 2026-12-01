@@ -355,6 +355,7 @@ header.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4p
         <div class="card-header">
           <h2>Employee List</h2>
           <button class="btn btn-primary" id="btn-add-emp" onclick="openAddEmployee()" style="display:none">+ Add Employee</button>
+          <button class="btn btn-ghost" id="btn-catchup" onclick="catchUpRollOffs()" style="display:none">Fix Typos &amp; Catch Up Roll-Offs</button>
         </div>
         <div class="emp-search-row">
           <input type="text" id="emp-search" placeholder="Search by name or ID…" oninput="renderEmployeeList()">
@@ -560,7 +561,7 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword,
 import { getDatabase, ref, set, get, onValue, remove }
                                     from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
 import { getFirestore, collection, doc, addDoc, getDocs, getDoc,
-         setDoc, updateDoc, deleteDoc, onSnapshot, orderBy, query }
+         setDoc, updateDoc, deleteDoc, onSnapshot, orderBy, query, writeBatch }
                                     from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 
 // ══════════════════════════════════════════════════
@@ -659,7 +660,7 @@ function isExpired(inc){
   return pastTwelveMonths(inc) && incValue(inc) === 0;
 }
 // Points are a simple ledger: every entry keeps its own value, Perfect Months are -1 entries,
-// the total is their sum (never below -3). Points leave only when rolled off.
+// the balance is added up in date order and never goes below -3. Points leave only when rolled off.
 function effPts(inc){ return incValue(inc); }
 function creditFullyApplied(){ return false; }
 
@@ -675,15 +676,26 @@ function fmtPts(n){
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
 
+function addYearStr(d){ const x = new Date(d+'T12:00:00'); x.setFullYear(x.getFullYear()+1); return x.toISOString().slice(0,10); }
+// The balance is replayed in date order, like a running ledger:
+//  - every entry is added on its incident date
+//  - a point that has been rolled off is taken away on the date the roll-off was applied
+//  - the balance can never go below -3; anything past -3 is ignored, so -3 plus 0.5 is -2.5
 function calcPoints(emp){
-  if(!emp.incidents) return 0;
-  const co = cutoff();
-  const total = emp.incidents.reduce((sum, inc)=>{
-    if(isExpired(inc)) return sum;
-    return sum + incValue(inc);
-  }, 0);
-  // Perfect Month credits cap at -3; expired credits just disappear silently (no penalty)
-  return Math.max(total, -3);
+  const ev = [];
+  (emp.incidents||[]).forEach(inc => {
+    const v = incValue(inc);
+    if(v === 0) return;
+    if(isRolledOff(inc)){
+      if(v < 0) return;
+      ev.push([inc.date||'', 0, v]);
+      ev.push([inc.rolledOffDate || (inc.date ? addYearStr(inc.date) : ''), 1, -v]);
+    } else ev.push([inc.date||'', 0, v]);
+  });
+  ev.sort((a,b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : a[1] - b[1]);
+  let bal = 0;
+  ev.forEach(e => { bal = Math.max(bal + e[2], -3); });
+  return bal;
 }
 
 function getLevel(pts){
@@ -834,6 +846,7 @@ onAuthStateChanged(auth, async user => {
 function applyRoleUI(){
   const canEdit = userRole === 'edit' || userRole === 'admin';
   $('btn-add-emp').style.display    = canEdit ? 'inline-block' : 'none';
+  $('btn-catchup').style.display    = (userRole === 'admin') ? 'inline-block' : 'none';
   $('btn-edit-emp').style.display   = canEdit ? 'inline-block' : 'none';
   $('incident-form-wrap').style.display = canEdit ? 'grid' : 'none';
 }
@@ -989,6 +1002,47 @@ window.reactivateEmployee = async function(docId){
   } catch(e){ toast('Error: ' + e.message); }
 };
 
+
+
+// ONE-TIME: points that were already past 12 months and never rolled off are rolled off as of their 12-month date,
+// so each employee's history replays the way it should have happened. From now on a roll-off counts the day it is applied.
+const DATA_FIXES = [
+  { k:'pts2026-483',  pts:0.5, type:'TDY (0.5-Pt)', was:-0.5 },   // Patel 6/14/24: tardy typed as a negative
+  { k:'pts2026-1401', pts:1,   type:'TDY (1-Pt)',   was:-1 }      // Patel 5/27/26: tardy typed as a negative
+];
+window.catchUpRollOffs = async function(){
+  if(userRole !== 'admin'){ toast('Admins only.'); return; }
+  const btn = $('btn-catchup');
+  try {
+    await refreshData();
+    // 1) fix tardies that were typed in as negative points
+    const fixes = [];
+    DATA_FIXES.forEach(f => employees.forEach(e => (e.incidents||[]).forEach(i => {
+      if(i.importKey === f.k && incValue(i) !== f.pts) fixes.push({ emp:e.docId, id:i.docId, upd:{ ptsOverride:f.pts, type:f.type, notes:(i.notes||'') + ' | corrected from ' + f.was + ' (typo)' } });
+    })));
+    if(fixes.length && confirm('First, correct ' + fixes.length + ' entries that were typed as negative points to positive?')){
+      for(const x of fixes) await updateDoc(doc(fs,'employees',x.emp,'incidents',x.id), x.upd);
+      await refreshData();
+    }
+    // 2) roll off overdue points
+    const todo = [];
+    employees.forEach(e => (e.incidents||[]).forEach(i => {
+      if(!isRolledOff(i) && i.date && incValue(i) > 0 && pastTwelveMonths(i)) todo.push({ emp:e.docId, id:i.docId, d:addYearStr(i.date) });
+    }));
+    if(!todo.length){ toast(fixes.length ? 'Typos corrected. No overdue points were waiting.' : 'Nothing to do. No overdue points are waiting.'); return; }
+    if(!confirm('Roll off ' + todo.length + ' overdue point entries as of their 12-month dates? Each record stays in the history, crossed out. You can undo any of them later.')) return;
+    btn.disabled = true;
+    for(let i=0; i<todo.length; i+=400){
+      const batch = writeBatch(fs);
+      todo.slice(i, i+400).forEach(x => batch.update(doc(fs,'employees',x.emp,'incidents',x.id), { rolledOff:true, rolledOffDate:x.d }));
+      await batch.commit();
+      toast('Working… ' + Math.min(i+400, todo.length) + ' of ' + todo.length);
+    }
+    await refreshData();
+    toast('Done: ' + todo.length + ' overdue points rolled off as of their 12-month dates.');
+  } catch(e){ toast('Stopped: ' + e.message + ' (click again to continue)'); }
+  finally { btn.disabled = false; }
+};
 
 function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
