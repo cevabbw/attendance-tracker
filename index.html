@@ -559,7 +559,7 @@ import { getAuth, onAuthStateChanged, signInWithEmailAndPassword,
          signOut }                  from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
 import { getDatabase, ref, set, get, onValue, remove }
                                     from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-database.js';
-import { getFirestore, collection, doc, addDoc, getDocs, getDoc,
+import { getFirestore, collection, collectionGroup, doc, addDoc, getDocs, getDoc,
          setDoc, updateDoc, deleteDoc, onSnapshot, orderBy, query }
                                     from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 
@@ -870,25 +870,44 @@ window.refreshData = async function(){
   finally { if(btn){ btn.disabled = false; btn.textContent = '↻ Refresh'; } }
 };
 
+let loadSeq = 0;
+// Fastest path: ONE request for every incident (needs a Firestore rule that allows reading all "incidents").
+// If that rule is not published yet, it falls back to one request per employee, all at the same time.
+async function fetchAllIncidents(docs){
+  const byEmp = {};
+  const byDate = (a,b) => (a.date||'').localeCompare(b.date||'');
+  if(sessionStorage.getItem('cgBad') !== '1'){
+    try {
+      const snap = await getDocs(collectionGroup(fs, 'incidents'));
+      snap.docs.forEach(d => { const eid = d.ref.parent.parent && d.ref.parent.parent.id; if(eid) (byEmp[eid] = byEmp[eid] || []).push({ docId:d.id, ...d.data() }); });
+      Object.values(byEmp).forEach(l => l.sort(byDate));
+      return byEmp;
+    } catch(e){ sessionStorage.setItem('cgBad','1'); }
+  }
+  await Promise.all(docs.map(async empDoc => {
+    const incSnap = await getDocs(collection(fs,'employees',empDoc.id,'incidents'));
+    byEmp[empDoc.id] = incSnap.docs.map(d => ({ docId:d.id, ...d.data() })).sort(byDate);
+  }));
+  return byEmp;
+}
 async function loadFromSnapshot(snapshot){
-  {
-    // Load every employee's incidents at the same time (was one at a time, which was slow)
-    const empList = await Promise.all(snapshot.docs.map(async empDoc => {
-      const data = empDoc.data();
-      const incSnap = await getDocs(
-        query(collection(fs,'employees',empDoc.id,'incidents'), orderBy('date','asc'))
-      );
-      const incidents = incSnap.docs.map(d => ({ docId: d.id, ...d.data() }));
-      return { docId: empDoc.id, ...data, incidents };
-    }));
-    // Sort by name
-    empList.sort((a,b) => (a.name||'').localeCompare(b.name||'', undefined, {sensitivity:'base'}));
-    employees = empList;
-    updateStats();
+  const mine = ++loadSeq;
+  const byName = (a,b) => (a.name||'').localeCompare(b.name||'', undefined, {sensitivity:'base'});
+  // First load: show the names right away, points fill in a moment later
+  if(!employees.length){
+    employees = snapshot.docs.map(d => ({ docId:d.id, ...d.data(), incidents:[], _loading:true })).sort(byName);
     renderEmployeeList();
     renderInactiveList();
-    if(openEmpId) renderDetail(openEmpId);
   }
+  const incMap = await fetchAllIncidents(snapshot.docs);
+  if(mine !== loadSeq) return;      // a newer load started; let it finish
+  const empList = snapshot.docs.map(d => ({ docId:d.id, ...d.data(), incidents: incMap[d.id] || [] }));
+  empList.sort(byName);
+  employees = empList;
+  updateStats();
+  renderEmployeeList();
+  renderInactiveList();
+  if(openEmpId) renderDetail(openEmpId);
 }
 
 // ══════════════════════════════════════════════════
@@ -955,8 +974,8 @@ window.renderEmployeeList = function(){
       <td>${esc(emp.empId||'—')}</td>
       <td>${esc(emp.dept||'—')}</td>
       <td>${fmtDate(emp.hireDate)}</td>
-      <td><b>${fmtPts(pts)}</b></td>
-      <td><span class="level-badge level-${level.level}">${level.label}</span></td>
+      <td><b>${emp._loading ? '…' : fmtPts(pts)}</b></td>
+      <td>${emp._loading ? '<span style="color:var(--text2);font-size:12px">Loading points…</span>' : `<span class="level-badge level-${level.level}">${level.label}</span>`}</td>
     </tr>`;
   });
   html += '</tbody></table>';
@@ -1008,6 +1027,8 @@ function esc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;')
 // DETAIL PANEL
 // ══════════════════════════════════════════════════
 window.openDetail = function(docId){
+  const pending = employees.find(e => e.docId === docId);
+  if(pending && pending._loading){ toast('Still loading points. Try again in a second.'); return; }
   openEmpId = docId;
   $('detail-overlay').style.display = 'flex';
   $('detail-overlay').scrollTop = 0;
