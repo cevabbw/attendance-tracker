@@ -852,9 +852,21 @@ function applyRoleUI(){
 // ══════════════════════════════════════════════════
 // FIRESTORE LISTENER
 // ══════════════════════════════════════════════════
+function showLoadError(err){
+  console.error(err);
+  const code = (err && err.code) || 'unknown';
+  let msg = 'Could not load employees (' + code + ').';
+  if(code === 'resource-exhausted') msg = 'Firebase daily read limit reached (resource-exhausted). It resets once a day, or upgrade the plan to Blaze.';
+  else if(code === 'permission-denied') msg = 'Firebase says this login is not allowed to read employees (permission-denied). Check the Firestore rules.';
+  const c = $('emp-list-container');
+  if(c && !employees.length) c.innerHTML = '<div class="loading" style="color:#c0392b">' + esc(msg) + '</div>';
+  else toast(msg);
+}
 function startListening(){
   const empCol = collection(fs, 'employees');
-  unsubEmployees = onSnapshot(empCol, snapshot => loadFromSnapshot(snapshot));
+  unsubEmployees = onSnapshot(empCol,
+    snapshot => { loadFromSnapshot(snapshot).catch(showLoadError); },
+    err => showLoadError(err));
 }
 
 window.refreshData = async function(){
