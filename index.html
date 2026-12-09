@@ -744,16 +744,21 @@ window.doRegister = async function(){
   if(!name||!email||!pass){ errEl.textContent='All fields required.'; return; }
   if(pass.length < 6){ errEl.textContent='Password must be at least 6 characters.'; return; }
   try {
+    window._registering = true;
     const cred = await createUserWithEmailAndPassword(auth, email, pass);
     const uid  = cred.user.uid;
     // Write request record
     await set(ref(db, `requests/${uid}`), { name, email, uid, requestedAt: Date.now() });
+    window._registering = false;
     $('waiting-uid').textContent = uid;
     $('auth-wrap').style.display = 'flex';
     $('app').style.display = 'none';
     showScreen('screen-waiting');
   } catch(e){
-    errEl.textContent = friendlyAuthError(e.code);
+    window._registering = false;
+    errEl.textContent = e.code === 'auth/email-already-in-use'
+      ? 'That email already has an account. Go back and sign in with it. Your access request will be sent to the admin automatically.'
+      : friendlyAuthError(e.code);
   }
 };
 
@@ -809,7 +814,15 @@ onAuthStateChanged(auth, async user => {
   const role  = snap.exists() ? snap.val() : null;
 
   if(!role){
-    // Check if they have a pending request
+    // Signed in but no access (new, or access was removed): make sure the admin can see a request
+    if(!window._registering){
+      try {
+        await set(ref(db, `requests/${user.uid}`), {
+          name: user.displayName || (user.email||'').split('@')[0],
+          email: user.email, uid: user.uid, requestedAt: Date.now()
+        });
+      } catch(e){ console.error('request write failed', e); }
+    }
     $('waiting-uid').textContent = user.uid;
     $('auth-wrap').style.display = 'flex';
     $('app').style.display = 'none';
@@ -1582,6 +1595,7 @@ window.removeAccess = async function(uid){
   if(!confirm('Remove access for this user?')) return;
   try {
     await remove(ref(db, `access/${uid}`));
+    try { await remove(ref(db, `users/${uid}`)); } catch(e){}
     toast('Access removed.');
     renderUsers();
   } catch(e){
